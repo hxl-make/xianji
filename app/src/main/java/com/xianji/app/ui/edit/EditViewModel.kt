@@ -157,6 +157,7 @@ class EditViewModel(
                 createdAt = base?.createdAt ?: System.currentTimeMillis(),
                 status = base?.status ?: com.xianji.app.data.ItemStatus.ACTIVE,
                 handledAt = base?.handledAt,
+                handledBy = base?.handledBy,
                 notifiedStage = if (unchanged) base!!.notifiedStage else 0,
             )
             items.save(item)

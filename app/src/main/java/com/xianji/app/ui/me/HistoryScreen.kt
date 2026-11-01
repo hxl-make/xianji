@@ -27,6 +27,8 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
+import com.xianji.app.data.FamilyPrefs
+import com.xianji.app.data.FamilyRepository
 import com.xianji.app.data.Item
 import com.xianji.app.data.ItemRepository
 import com.xianji.app.data.ItemStatus
@@ -44,17 +46,29 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.time.LocalDate
 
-class HistoryViewModel(private val items: ItemRepository) : ViewModel() {
+class HistoryViewModel(private val items: ItemRepository, family: FamilyRepository) : ViewModel() {
     val handled: StateFlow<List<Item>?> = items.observeHandled().map<List<Item>, List<Item>?> { it }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+    val family: StateFlow<FamilyPrefs> = family.prefs.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), FamilyPrefs())
 
     fun restore(id: Long) = viewModelScope.launch { items.setStatus(id, ItemStatus.ACTIVE) }
 }
 
+/** 「小雨吃完了」：家人处理的写上称呼；自己处理的，有家庭时写「我」，单机时不写。 */
+private fun handler(item: Item, prefs: FamilyPrefs): String {
+    val by = item.handledBy ?: return ""
+    return when {
+        !prefs.isMe(by) -> by
+        prefs.family != null -> "我"
+        else -> ""
+    }
+}
+
 @Composable
 fun HistoryScreen(onBack: () -> Unit) {
-    val vm = appViewModel { c, _ -> HistoryViewModel(c.items) }
+    val vm = appViewModel { c, _ -> HistoryViewModel(c.items, c.family) }
     val handled by vm.handled.collectAsStateWithLifecycle()
+    val prefs by vm.family.collectAsStateWithLifecycle()
     val c = Xj.colors
     val today = LocalDate.now()
 
@@ -81,7 +95,7 @@ fun HistoryScreen(onBack: () -> Unit) {
                         val verb = if (item.status == ItemStatus.USED) item.category.useLabel else "扔掉了"
                         val color = if (item.status == ItemStatus.USED) c.freshFg else c.expiredFg
                         val day = item.handledAt?.let { Fmt.shortDate(Fmt.dateOf(it), today) } ?: ""
-                        Text("$verb · $day", fontSize = 13.sp, color = color)
+                        Text("${handler(item, prefs)}$verb · $day", fontSize = 13.sp, color = color)
                     }
                     Text(
                         "恢复",

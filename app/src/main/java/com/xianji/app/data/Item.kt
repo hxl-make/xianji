@@ -55,6 +55,8 @@ data class Item(
     val createdAt: Long = System.currentTimeMillis(),
     val status: ItemStatus = ItemStatus.ACTIVE,
     val handledAt: Long? = null,
+    /** 谁吃完／扔掉的（称呼），家人看记录时知道是谁处理的。 */
+    val handledBy: String? = null,
     /** 本机已经提醒到哪一步（不同步），见 [com.xianji.app.domain.reminderStage]。 */
     val notifiedStage: Int = 0,
     /** 最后修改时间；同步时两边都改过，以后改的为准。 */

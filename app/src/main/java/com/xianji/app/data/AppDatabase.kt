@@ -69,8 +69,8 @@ interface ItemDao {
     @Update
     suspend fun update(item: Item)
 
-    @Query("UPDATE items SET status = :status, handledAt = :at, updatedAt = :now WHERE id = :id")
-    suspend fun setStatus(id: Long, status: ItemStatus, at: Long?, now: Long)
+    @Query("UPDATE items SET status = :status, handledAt = :at, handledBy = :by, updatedAt = :now WHERE id = :id")
+    suspend fun setStatus(id: Long, status: ItemStatus, at: Long?, by: String?, now: Long)
 
     @Query("UPDATE items SET deleted = 1, photoPath = NULL, updatedAt = :now WHERE id = :id")
     suspend fun markDeleted(id: Long, now: Long)
@@ -78,8 +78,12 @@ interface ItemDao {
     @Query("UPDATE items SET notifiedStage = :stage WHERE id = :id")
     suspend fun setNotifiedStage(id: Long, stage: Int)
 
-    /** 加入家庭后，把单机时期的「我」改成自己的称呼，家人那边才看得出是谁添加的。 */
-    @Query("UPDATE items SET addedBy = :name, updatedAt = :now WHERE addedBy = '我'")
+    /** 加入家庭后，把单机时期的「我」改成自己的称呼，家人那边才看得出是谁添加、谁处理的。 */
+    @Query(
+        "UPDATE items SET addedBy = CASE WHEN addedBy = '我' THEN :name ELSE addedBy END, " +
+            "handledBy = CASE WHEN handledBy = '我' THEN :name ELSE handledBy END, updatedAt = :now " +
+            "WHERE addedBy = '我' OR handledBy = '我'"
+    )
     suspend fun renameAdder(name: String, now: Long)
 }
 
@@ -156,7 +160,7 @@ interface ChatDao {
     suspend fun clear()
 }
 
-@Database(entities = [Item::class, ReminderLog::class, Member::class, BtPeer::class, ChatMessage::class], version = 3, exportSchema = false)
+@Database(entities = [Item::class, ReminderLog::class, Member::class, BtPeer::class, ChatMessage::class], version = 4, exportSchema = false)
 @TypeConverters(Converters::class)
 abstract class AppDatabase : RoomDatabase() {
     abstract fun itemDao(): ItemDao
@@ -165,6 +169,13 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun chatDao(): ChatDao
 
     companion object {
+        /** 记下谁吃完／扔掉的。 */
+        val MIGRATION_3_4 = object : Migration(3, 4) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `items` ADD COLUMN `handledBy` TEXT")
+            }
+        }
+
         /** 家庭群聊天。 */
         val MIGRATION_2_3 = object : Migration(2, 3) {
             override fun migrate(db: SupportSQLiteDatabase) {

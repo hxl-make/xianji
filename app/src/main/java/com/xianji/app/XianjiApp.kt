@@ -25,6 +25,7 @@ import com.xianji.app.sync.SyncPeer
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.launch
 
@@ -51,15 +52,15 @@ class XianjiApp : Application() {
 /** 手动依赖注入：整个应用共用的对象都在这里。 */
 class AppContainer(val context: Context) {
     private val db = Room.databaseBuilder(context, AppDatabase::class.java, "xianji.db")
-        .addMigrations(AppDatabase.MIGRATION_1_2, AppDatabase.MIGRATION_2_3)
+        .addMigrations(AppDatabase.MIGRATION_1_2, AppDatabase.MIGRATION_2_3, AppDatabase.MIGRATION_3_4)
         .build()
 
-    val items: ItemRepository = LocalItemRepository(db.itemDao())
+    val family = FamilyRepository(context)
+    val items: ItemRepository = LocalItemRepository(db.itemDao()) { family.prefs.first().displayName }
     val reminderLogs: ReminderDao = db.reminderDao()
     val members: MemberDao = db.memberDao()
     val settings = SettingsRepository(context)
     val photos = PhotoStore(context)
-    val family = FamilyRepository(context)
     val chat = ChatRepository(db.chatDao(), family)
     val familyManager = FamilyManager(context, db, family)
     val sync = FamilySync(

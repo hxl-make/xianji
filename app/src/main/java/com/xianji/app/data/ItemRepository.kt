@@ -29,7 +29,8 @@ interface ItemRepository {
     suspend fun delete(item: Item)
 }
 
-class LocalItemRepository(private val dao: ItemDao) : ItemRepository {
+/** [myName] 返回自己的称呼，记在「谁吃完／扔掉的」上。 */
+class LocalItemRepository(private val dao: ItemDao, private val myName: suspend () -> String) : ItemRepository {
     private val changes = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
     override val localChanges: Flow<Unit> = changes
 
@@ -52,7 +53,8 @@ class LocalItemRepository(private val dao: ItemDao) : ItemRepository {
 
     override suspend fun setStatus(id: Long, status: ItemStatus) {
         val now = System.currentTimeMillis()
-        dao.setStatus(id, status, if (status == ItemStatus.ACTIVE) null else now, now)
+        if (status == ItemStatus.ACTIVE) dao.setStatus(id, status, null, null, now)
+        else dao.setStatus(id, status, now, myName(), now)
         changes.tryEmit(Unit)
     }
 

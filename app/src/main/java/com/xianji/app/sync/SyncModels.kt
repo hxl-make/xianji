@@ -31,6 +31,8 @@ data class ItemDto(
     val createdAt: Long,
     val status: String,
     val handledAt: Long? = null,
+    /** 谁吃完／扔掉的；旧版本发来的没有这一项。 */
+    val handledBy: String? = null,
     val updatedAt: Long,
     val deleted: Boolean = false,
 )

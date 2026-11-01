@@ -96,6 +96,7 @@ class RoomSyncStore(private val db: AppDatabase, private val photos: PhotoStore)
             createdAt = createdAt,
             status = itemStatus,
             handledAt = handledAt,
+            handledBy = handledBy,
             notifiedStage = if (sameReminder) local!!.notifiedStage else 0,
             updatedAt = updatedAt,
             deleted = deleted,
@@ -120,6 +121,7 @@ fun Item.toDto() = ItemDto(
     createdAt = createdAt,
     status = status.name,
     handledAt = handledAt,
+    handledBy = handledBy,
     updatedAt = updatedAt,
     deleted = deleted,
 )

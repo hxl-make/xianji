@@ -42,9 +42,10 @@ class SyncPeerTest {
         assertTrue(kid.joinedEvents.isEmpty())
 
         // 小雨标记吃完了，同步后妈妈那边也变了
-        kid.update("鲜牛奶") { it.copy(status = "USED") }
+        kid.update("鲜牛奶") { it.copy(status = "USED", handledBy = "小雨") }
         assertEquals(mom.memberId, kid.peer.sync { connect(address) })
         assertEquals("USED", mom.item("鲜牛奶").status)
+        assertEquals("小雨", mom.item("鲜牛奶").handledBy)
 
         // 妈妈删除饼干，小雨下次同步时也删除
         mom.update("苏打饼干") { it.copy(deleted = true) }
