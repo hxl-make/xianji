@@ -1,0 +1,18 @@
+# 识别测试用的真实包装照片
+
+这些照片来自 Wikimedia Commons，都是自由授权（CC BY / CC BY-SA），用来测试和演示鲜记的拍照识别。使用或转发时请保留作者署名和授权；CC BY-SA 的图片改动后仍要用同样的授权发布。
+
+照片里的日期大多已经过去，识别出来显示「已过期」是正常的。
+
+| 文件 | 标签上写的 | 原图 | 作者 | 授权 | 改动 |
+|---|---|---|---|---|---|
+| 01-台湾-肉松饭团.jpg | 台湾 7-11 肉鬆飯糰：製造日期 2017.09.12，有效日期 2017.09.13 12時 | [PCSC rousong onigiri tag 20170912.jpg](https://commons.wikimedia.org/wiki/File:PCSC_rousong_onigiri_tag_20170912.jpg) | Solomon203 | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) | 从 2080×1560 缩小到 1600 像素宽 |
+| 02-香港-巧克力.jpg | 香港售波兰牛奶巧克力：13/12/2014，标注「Best before (D/M/Y) / 此日期前最佳(日/月/年)」写在日期下面 | [HK Baron crocolate product Nutrition Facts mark Recycling-Code-22 Feb-2014 Best Before Date n Ingretients paper package.jpg](https://commons.wikimedia.org/wiki/File:HK_Baron_crocolate_product_Nutrition_Facts_mark_Recycling-Code-22_Feb-2014_Best_Before_Date_n_Ingretients_paper_package.jpg) | Woakamkurhram | [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/) | 从 2048×1536 缩小到 1600 像素宽 |
+| 03-香港-葡萄干.jpg | 香港售土耳其葡萄干：BEST BEFORE (D/M/Y): 01.10.2021，此日期前最佳(日/月/年) | [HK SYP 西環 Sai Ying Pun 第三街 Third Street shop 佳寶食品 Kai Bo Food Supermarket goods January 2021 SS2 01.jpg](https://commons.wikimedia.org/wiki/File:HK_SYP_%E8%A5%BF%E7%92%B0_Sai_Ying_Pun_%E7%AC%AC%E4%B8%89%E8%A1%97_Third_Street_shop_%E4%BD%B3%E5%AF%B6%E9%A3%9F%E5%93%81_Kai_Bo_Food_Supermarket_goods_January_2021_SS2_01.jpg) | Feeuwai Nalmchonri Lami | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) | 从 3096×4128 缩小到 1600 像素宽 |
+| 04-香港-炼奶罐.jpg | 香港炼奶罐顶喷码：21-09-2014，旁边没有字样 | [HK food drink Longevity brand Sweetened Milk Mar-2014 best use date a.jpg](https://commons.wikimedia.org/wiki/File:HK_food_drink_Longevity_brand_Sweetened_Milk_Mar-2014_best_use_date_a.jpg) | Davebhanlds | [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/) | 无 |
+| 05-月份-MFG-EXP.jpg | 塑料盒喷码：Mfg.Dt.2024/12，Exp.Dt.2027/11（只写到月） | [Batch no, MFG Date and EXP Date.jpg](https://commons.wikimedia.org/wiki/File:Batch_no,_MFG_Date_and_EXP_Date.jpg) | Corn cheese | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) | 从 2448×3264 缩小到 1600 像素宽 |
+| 06-罐底-P-E.jpg | 罐头底部喷码：P:13/04/2023，E:12/04/2024 | [Manufacture Date and Expiration Date.jpg](https://commons.wikimedia.org/wiki/File:Manufacture_Date_and_Expiration_Date.jpg) | Gaurav Dhwaj Khadka | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) | 从 4032×3024 缩小到 1600 像素宽 |
+| 07-以色列-Exp.jpg | 以色列食品瓶身：Exp.03.08.2025 | [Expiration dates of food products in Israel 08.jpg](https://commons.wikimedia.org/wiki/File:Expiration_dates_of_food_products_in_Israel_08.jpg) | Chenspec | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) | 从 4000×2248 缩小到 1600 像素宽 |
+| 08-点阵-两位年份.jpg | 包装点阵喷码：01.12.25 和 01.06.27（日.月.两位年份） | [Expiration date printed on a chocolate package.jpg](https://commons.wikimedia.org/wiki/File:Expiration_date_printed_on_a_chocolate_package.jpg) | Sokolikmawwer0 | [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/) | 无 |
+| 09-德国-两位年份.jpg | 德国食品：Mindestens haltbar bis: 24.04.18（日.月.两位年份） | [Mindesthaltbarkeitsdatum Lebensmittel Dublo V2.jpg](https://commons.wikimedia.org/wiki/File:Mindesthaltbarkeitsdatum_Lebensmittel_Dublo_V2.jpg) | Denwet | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) | 无 |
+| 10-日本-赏味期限.jpg | 日本 Calorie Mate 盒子：賞味期限 02.10.2（两位年份简写） | [Calorie Mate's expiration date and lot number.jpg](https://commons.wikimedia.org/wiki/File:Calorie_Mate%27s_expiration_date_and_lot_number.jpg) | Takeshi Kuboki from Amagasaki, Japan | [CC BY 2.0](https://creativecommons.org/licenses/by/2.0/) | 从 1920×1280 缩小到 1600 像素宽 |
