@@ -62,6 +62,46 @@ class DesktopPeerHarness {
                     }
                 }
             }
+            "demo" -> {
+                // 录演示视频用：小雨带着一张葡萄的照片摇一摇加入；等 XIANJI_CHAT_GO 文件出现后 @ 主人发消息，
+                // 收到主人回复后再回一句。持续同步，直到出现 .stop 文件
+                val (host, port) = System.getenv("XIANJI_TARGET").split(":")
+                val address = InetSocketAddress(host, port.toInt())
+                val chatGo = File(System.getenv("XIANJI_CHAT_GO"))
+                val kid = FakePhone("小雨").apply {
+                    addItem("阳光玫瑰葡萄", expiryEpochDay = today + 6, photo = "p_demo_grapes.jpg", bytes = File(System.getenv("XIANJI_PHOTO")).readBytes())
+                }
+                var result: JoinResult = JoinResult.NoInvite
+                while (result !is JoinResult.Joined && !File(report.path + ".stop").exists()) {
+                    result = kid.peer.knock({ connect(address) }, "小雨")
+                    log("knock result: ${result::class.simpleName}")
+                    if (result !is JoinResult.Joined) Thread.sleep(3_000)
+                }
+                val owner = (result as? JoinResult.Joined)?.peerId
+                var asked = false
+                var replied = false
+                while (!File(report.path + ".stop").exists() && owner != null) {
+                    // 删掉触发文件 = 重来一遍聊天（模拟器那边也会清空）
+                    if (asked && !chatGo.exists()) {
+                        kid.messages.clear()
+                        asked = false
+                        replied = false
+                    }
+                    if (!asked && chatGo.exists()) {
+                        kid.say("@${kid.members[owner]?.name ?: "妈妈"} 我买了葡萄放冰箱了，记得吃", owner)
+                        asked = true
+                    }
+                    kid.peer.sync { connect(address) }
+                    if (asked && !replied && kid.messages.values.any { it.authorId == owner }) {
+                        Thread.sleep(1_500)
+                        kid.say("好嘞，晚上见！")
+                        replied = true
+                        kid.peer.sync { connect(address) }
+                    }
+                    dump(kid)
+                    Thread.sleep(2_000)
+                }
+            }
             "join" -> {
                 val (host, port) = System.getenv("XIANJI_TARGET").split(":")
                 val kid = FakePhone("小雨").apply { addItem("小雨买的葡萄", expiryEpochDay = today + 5, photo = "p_harness_grape.jpg", bytes = ByteArray(2048) { it.toByte() }) }
