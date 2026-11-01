@@ -1,0 +1,499 @@
+package com.xianji.app.ui.scan
+
+import android.Manifest
+import android.app.Activity
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.graphics.Bitmap
+import android.net.Uri
+import android.provider.Settings
+import android.util.Size
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.camera.core.Camera
+import androidx.camera.core.CameraSelector
+import androidx.camera.core.ImageAnalysis
+import androidx.camera.core.ImageCapture
+import androidx.camera.core.ImageCaptureException
+import androidx.camera.core.ImageProxy
+import androidx.camera.core.Preview
+import androidx.camera.core.UseCase
+import androidx.camera.core.resolutionselector.AspectRatioStrategy
+import androidx.camera.core.resolutionselector.ResolutionSelector
+import androidx.camera.core.resolutionselector.ResolutionStrategy
+import androidx.camera.lifecycle.ProcessCameraProvider
+import androidx.camera.view.PreviewView
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.core.content.ContextCompat
+import androidx.core.view.WindowCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.google.mlkit.vision.common.InputImage
+import com.google.mlkit.vision.text.TextRecognition
+import com.google.mlkit.vision.text.chinese.ChineseTextRecognizerOptions
+import com.xianji.app.XianjiApp
+import com.xianji.app.data.rotated
+import com.xianji.app.data.scaledDown
+import com.xianji.app.domain.DateParser
+import com.xianji.app.domain.Fmt
+import com.xianji.app.domain.ParsedDates
+import com.xianji.app.domain.ScanOutcome
+import com.xianji.app.ui.await
+import com.xianji.app.ui.components.PrimaryButton
+import com.xianji.app.ui.theme.XjIcons
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.time.LocalDate
+import java.util.concurrent.Executors
+import kotlin.math.max
+
+enum class ScanMode { DATE, PHOTO }
+
+private val Blue = Color(0xFF0866FF)
+private val Ink = Color(0xFF1C1E21)
+private val Muted = Color(0xFF65676B)
+
+@Composable
+fun ScanScreen(
+    mode: ScanMode,
+    onClose: () -> Unit,
+    onDateResult: (ScanOutcome) -> Unit,
+    onPhotoResult: (String) -> Unit,
+    onManual: () -> Unit,
+) {
+    val context = LocalContext.current
+    val container = (context.applicationContext as XianjiApp).container
+    val lifecycleOwner = LocalLifecycleOwner.current
+    val scope = rememberCoroutineScope()
+
+    fun hasCamera() = ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
+    var granted by remember { mutableStateOf(hasCamera()) }
+    var asked by rememberSaveable { mutableStateOf(false) }
+    val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
+        granted = it
+        asked = true
+    }
+    LaunchedEffect(Unit) { if (!granted && !asked) permission.launch(Manifest.permission.CAMERA) }
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { granted = hasCamera() }
+
+    LightSystemBarIcons()
+
+    val recognizer = remember { if (mode == ScanMode.DATE) TextRecognition.getClient(ChineseTextRecognizerOptions.Builder().build()) else null }
+    val executor = remember { Executors.newSingleThreadExecutor() }
+    DisposableEffect(Unit) {
+        onDispose {
+            executor.shutdown()
+            recognizer?.close()
+        }
+    }
+
+    var live by remember { mutableStateOf<LiveScan?>(null) }
+    var busy by remember { mutableStateOf(false) }
+    var torch by remember { mutableStateOf(false) }
+    var camera by remember { mutableStateOf<Camera?>(null) }
+    var error by remember { mutableStateOf<String?>(null) }
+
+    val previewView = remember { PreviewView(context).apply { scaleType = PreviewView.ScaleType.FILL_CENTER } }
+    val imageCapture = remember {
+        ImageCapture.Builder()
+            .setCaptureMode(ImageCapture.CAPTURE_MODE_MINIMIZE_LATENCY)
+            .setResolutionSelector(selector(Size(2560, 1920), ResolutionStrategy.FALLBACK_RULE_CLOSEST_LOWER_THEN_HIGHER))
+            .build()
+    }
+
+    if (granted) {
+        DisposableEffect(lifecycleOwner) {
+            val future = ProcessCameraProvider.getInstance(context)
+            var analysis: ImageAnalysis? = null
+            future.addListener({
+                val provider = future.get()
+                val preview = Preview.Builder().setResolutionSelector(selector(null, null)).build()
+                    .also { it.setSurfaceProvider(previewView.surfaceProvider) }
+                val cases = mutableListOf<UseCase>(preview, imageCapture)
+                if (recognizer != null) {
+                    analysis = ImageAnalysis.Builder()
+                        .setResolutionSelector(selector(Size(1280, 960), ResolutionStrategy.FALLBACK_RULE_CLOSEST_HIGHER_THEN_LOWER))
+                        .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
+                        .build()
+                        .also { a ->
+                            a.setAnalyzer(executor, TextAnalyzer(recognizer) { text, w, h -> live = nextLiveScan(live, text, w, h) })
+                            cases += a
+                        }
+                }
+                runCatching {
+                    provider.unbindAll()
+                    camera = provider.bindToLifecycle(lifecycleOwner, CameraSelector.DEFAULT_BACK_CAMERA, *cases.toTypedArray())
+                }.onFailure { error = "相机打不开，请稍后再试" }
+            }, ContextCompat.getMainExecutor(context))
+            onDispose {
+                analysis?.clearAnalyzer()
+                if (future.isDone) runCatching { future.get().unbindAll() }
+            }
+        }
+    }
+    LaunchedEffect(torch, camera) { camera?.cameraControl?.enableTorch(torch) }
+
+    suspend fun finish(bitmap: Bitmap?) {
+        if (bitmap == null) {
+            busy = false
+            error = "照片没拍好，再试一次"
+            return
+        }
+        val path = container.photos.save(bitmap)
+        if (mode == ScanMode.PHOTO || recognizer == null) {
+            onPhotoResult(path)
+            return
+        }
+        val still: ParsedDates? = runCatching {
+            val input = withContext(Dispatchers.Default) { InputImage.fromBitmap(bitmap.scaledDown(2048), 0) }
+            DateParser.parse(recognizer.process(input).await().text, LocalDate.now())
+        }.getOrNull()
+        val candidates = listOfNotNull(still, live?.parsed)
+        val best = candidates.firstOrNull { it.expiry != null } ?: candidates.firstOrNull { it.hasAnything } ?: still
+        onDateResult(ScanOutcome(path, best))
+    }
+
+    fun shoot() {
+        if (busy || camera == null) return
+        busy = true
+        error = null
+        imageCapture.takePicture(ContextCompat.getMainExecutor(context), object : ImageCapture.OnImageCapturedCallback() {
+            override fun onCaptureSuccess(image: ImageProxy) {
+                scope.launch {
+                    val bitmap = withContext(Dispatchers.Default) {
+                        try {
+                            runCatching { image.toBitmap().rotated(image.imageInfo.rotationDegrees) }.getOrNull()
+                        } finally {
+                            image.close()
+                        }
+                    }
+                    finish(bitmap)
+                }
+            }
+
+            override fun onError(exception: ImageCaptureException) {
+                busy = false
+                error = "拍照失败，再试一次"
+            }
+        })
+    }
+
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri: Uri? ->
+        if (uri != null) {
+            busy = true
+            error = null
+            scope.launch { finish(container.photos.load(uri)) }
+        }
+    }
+
+    Box(Modifier.fillMaxSize().background(Color.Black)) {
+        Column(Modifier.fillMaxSize()) {
+            Box(Modifier.weight(1f).fillMaxWidth()) {
+                if (granted) {
+                    AndroidView(factory = { previewView }, modifier = Modifier.fillMaxSize())
+                    Overlay(if (mode == ScanMode.DATE) live else null, showFrame = mode == ScanMode.DATE)
+                } else {
+                    PermissionPane(
+                        asked = asked,
+                        onRequest = {
+                            val activity = context as? Activity
+                            if (asked && activity != null && !activity.shouldShowRequestPermissionRationale(Manifest.permission.CAMERA)) {
+                                context.startActivity(
+                                    Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null))
+                                )
+                            } else {
+                                permission.launch(Manifest.permission.CAMERA)
+                            }
+                        },
+                    )
+                }
+
+                TopBar(
+                    title = if (mode == ScanMode.DATE) "拍保质期" else "拍商品图",
+                    torch = torch,
+                    showTorch = camera?.cameraInfo?.hasFlashUnit() == true,
+                    onClose = onClose,
+                    onTorch = { torch = !torch },
+                )
+
+                if (granted) {
+                    Text(
+                        error ?: if (mode == ScanMode.DATE) "把日期放进框里，会自动识别" else "拍一张商品正面，方便在列表里认出它",
+                        Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(top = 76.dp)
+                            .clip(RoundedCornerShape(18.dp)).background(Color.Black.copy(alpha = 0.6f))
+                            .padding(horizontal = 14.dp, vertical = 8.dp),
+                        color = Color.White,
+                        fontSize = 14.sp,
+                    )
+                }
+
+                val result = live?.parsed
+                if (mode == ScanMode.DATE && result != null) {
+                    LiveResultCard(result, onUse = ::shoot, Modifier.align(Alignment.BottomCenter).padding(12.dp))
+                }
+            }
+
+            Controls(
+                mode = mode,
+                enabled = granted && !busy,
+                onGallery = { picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
+                onShoot = ::shoot,
+                onManual = onManual,
+            )
+        }
+
+        if (busy) {
+            Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.55f)), contentAlignment = Alignment.Center) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    CircularProgressIndicator(color = Color.White)
+                    Text(if (mode == ScanMode.DATE) "正在识别…" else "正在保存…", color = Color.White, fontSize = 15.sp)
+                }
+            }
+        }
+    }
+}
+
+private fun selector(size: Size?, rule: Int?): ResolutionSelector {
+    val builder = ResolutionSelector.Builder().setAspectRatioStrategy(AspectRatioStrategy.RATIO_4_3_FALLBACK_AUTO_STRATEGY)
+    if (size != null && rule != null) builder.setResolutionStrategy(ResolutionStrategy(size, rule))
+    return builder.build()
+}
+
+/** 相机页是黑底，状态栏图标改成白色，离开时恢复。 */
+@Composable
+private fun LightSystemBarIcons() {
+    val view = LocalView.current
+    DisposableEffect(Unit) {
+        val window = (view.context as? Activity)?.window
+        if (window == null) {
+            onDispose { }
+        } else {
+            val controller = WindowCompat.getInsetsController(window, view)
+            val status = controller.isAppearanceLightStatusBars
+            val nav = controller.isAppearanceLightNavigationBars
+            controller.isAppearanceLightStatusBars = false
+            controller.isAppearanceLightNavigationBars = false
+            onDispose {
+                controller.isAppearanceLightStatusBars = status
+                controller.isAppearanceLightNavigationBars = nav
+            }
+        }
+    }
+}
+
+/** 取景框四个角 + 识别到的日期位置。 */
+@Composable
+private fun Overlay(live: LiveScan?, showFrame: Boolean) {
+    Canvas(Modifier.fillMaxSize()) {
+        if (showFrame) {
+            val w = size.width * 0.84f
+            val h = size.height * 0.2f
+            val left = (size.width - w) / 2f
+            val top = size.height * 0.4f - h / 2f
+            val arm = 28.dp.toPx()
+            val stroke = Stroke(width = 4.dp.toPx(), cap = StrokeCap.Round)
+            val corners = Path().apply {
+                moveTo(left, top + arm); lineTo(left, top); lineTo(left + arm, top)
+                moveTo(left + w - arm, top); lineTo(left + w, top); lineTo(left + w, top + arm)
+                moveTo(left, top + h - arm); lineTo(left, top + h); lineTo(left + arm, top + h)
+                moveTo(left + w - arm, top + h); lineTo(left + w, top + h); lineTo(left + w, top + h - arm)
+            }
+            drawPath(corners, Color.White, style = stroke)
+        }
+        if (live != null && live.width > 0 && live.height > 0) {
+            // 预览和分析画面都是 4:3、居中裁切，按同样的比例换算坐标
+            val scale = max(size.width / live.width, size.height / live.height)
+            val dx = (size.width - live.width * scale) / 2f
+            val dy = (size.height - live.height * scale) / 2f
+            val pad = 4.dp.toPx()
+            live.boxes.forEach { r ->
+                val topLeft = Offset(r.left * scale + dx - pad, r.top * scale + dy - pad)
+                val boxSize = androidx.compose.ui.geometry.Size(r.width() * scale + pad * 2, r.height() * scale + pad * 2)
+                val radius = CornerRadius(6.dp.toPx())
+                drawRoundRect(Blue.copy(alpha = 0.18f), topLeft, boxSize, radius)
+                drawRoundRect(Blue, topLeft, boxSize, radius, style = Stroke(2.dp.toPx()))
+            }
+        }
+    }
+}
+
+@Composable
+private fun TopBar(title: String, torch: Boolean, showTorch: Boolean, onClose: () -> Unit, onTorch: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().statusBarsPadding().height(64.dp).padding(horizontal = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        RoundButton(onClose, "关闭", Color.Black.copy(alpha = 0.5f)) {
+            Icon(XjIcons.Close, null, Modifier.size(22.dp), tint = Color.White)
+        }
+        Text(title, Modifier.weight(1f), color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
+        if (showTorch) {
+            RoundButton(onTorch, if (torch) "关闭补光" else "打开补光", if (torch) Color.White else Color.Black.copy(alpha = 0.5f)) {
+                Icon(XjIcons.Bolt, null, Modifier.size(22.dp), tint = if (torch) Ink else Color.White)
+            }
+        } else {
+            Spacer(Modifier.size(44.dp))
+        }
+    }
+}
+
+@Composable
+private fun RoundButton(onClick: () -> Unit, description: String, background: Color, content: @Composable () -> Unit) {
+    Box(
+        Modifier.size(44.dp).clip(CircleShape).background(background)
+            .clickable(role = Role.Button, onClick = onClick).semantics { contentDescription = description },
+        contentAlignment = Alignment.Center,
+    ) { content() }
+}
+
+@Composable
+private fun LiveResultCard(result: ParsedDates, onUse: () -> Unit, modifier: Modifier) {
+    val expiry = result.expiry
+    val production = result.production
+    val headline = when {
+        expiry != null -> "${Fmt.date(expiry)}到期"
+        production != null -> "生产日期 ${Fmt.date(production)}"
+        else -> return
+    }
+    Row(
+        modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Color.White)
+            .clickable(role = Role.Button, onClick = onUse).padding(start = 14.dp, end = 10.dp, top = 10.dp, bottom = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Box(Modifier.size(36.dp).clip(CircleShape).background(Blue), contentAlignment = Alignment.Center) {
+            Icon(XjIcons.Check, null, Modifier.size(20.dp), tint = Color.White)
+        }
+        Column(Modifier.weight(1f)) {
+            Text("已识别 · ${result.explanation}", color = Muted, fontSize = 13.sp)
+            Text(headline, color = Ink, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+        }
+        Text(
+            "使用",
+            Modifier.clip(RoundedCornerShape(18.dp)).background(Blue).padding(horizontal = 16.dp, vertical = 8.dp),
+            color = Color.White,
+            fontSize = 14.sp,
+            fontWeight = FontWeight.Bold,
+        )
+    }
+}
+
+@Composable
+private fun Controls(mode: ScanMode, enabled: Boolean, onGallery: () -> Unit, onShoot: () -> Unit, onManual: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().background(Color.Black).navigationBarsPadding().height(150.dp).padding(horizontal = 28.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+            SideButton("相册", onGallery) {
+                Box(Modifier.size(48.dp).border(2.dp, Color.White, RoundedCornerShape(12.dp)), contentAlignment = Alignment.Center) {
+                    Icon(XjIcons.Image, null, Modifier.size(24.dp), tint = Color.White)
+                }
+            }
+        }
+        Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
+            Box(
+                Modifier.size(78.dp).clip(CircleShape).border(4.dp, Color.White, CircleShape)
+                    .clickable(enabled = enabled, role = Role.Button, onClick = onShoot).semantics { contentDescription = "拍照" },
+                contentAlignment = Alignment.Center,
+            ) {
+                Box(Modifier.size(62.dp).clip(CircleShape).background(if (enabled) Color.White else Color.White.copy(alpha = 0.5f)))
+            }
+        }
+        Box(Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) {
+            if (mode == ScanMode.DATE) {
+                SideButton("手动输入", onManual) {
+                    Box(Modifier.size(48.dp).clip(CircleShape).background(Color(0xFF3A3B3C)), contentAlignment = Alignment.Center) {
+                        Icon(XjIcons.Edit, null, Modifier.size(22.dp), tint = Color.White)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SideButton(label: String, onClick: () -> Unit, icon: @Composable () -> Unit) {
+    Column(
+        Modifier.clip(RoundedCornerShape(12.dp)).clickable(role = Role.Button, onClick = onClick).padding(6.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        icon()
+        Text(label, color = Color.White, fontSize = 12.sp)
+    }
+}
+
+@Composable
+private fun PermissionPane(asked: Boolean, onRequest: () -> Unit) {
+    Column(
+        Modifier.fillMaxSize().padding(32.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+    ) {
+        Icon(XjIcons.Camera, null, Modifier.size(48.dp), tint = Color.White)
+        Spacer(Modifier.height(16.dp))
+        Text("需要相机权限才能拍保质期", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+        Spacer(Modifier.height(6.dp))
+        Text(
+            if (asked) "也可以去系统设置里打开，或者直接手动输入" else "照片只保存在这台手机上",
+            color = Color(0xFFB0B3B8),
+            fontSize = 14.sp,
+            textAlign = TextAlign.Center,
+        )
+        Spacer(Modifier.height(20.dp))
+        PrimaryButton("允许使用相机", onRequest, Modifier.width(200.dp))
+    }
+}
