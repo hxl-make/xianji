@@ -1,7 +1,9 @@
 package com.xianji.app.domain
 
 import java.time.LocalDate
+import java.time.temporal.ChronoUnit
 import java.time.temporal.TemporalAdjusters
+import kotlin.math.abs
 
 enum class ShelfUnit(val label: String) { DAY("天"), MONTH("个月"), YEAR("年") }
 
@@ -51,7 +53,8 @@ data class ParsedDates(
  * 从包装上识别出的文字里找到期日。
  *
  * 规则：
- * - 有「有效期至 / 保质期至 / 到期日 / EXP / BB」等字样的日期，直接当到期日；
+ * - 有「有效期至 / 保质期至 / 到期日 / EXP / BB」等字样的日期，直接当到期日；字样一般在日期前面，
+ *   前面没有时也看紧跟在日期后面（或下一行开头）的字样；
  * - 有「生产日期」+「保质期 N 天/个月/年」，自动推算；
  * - 没有字样时，两个日期取早的当生产日期、晚的当到期日；只有一个日期时，
  *   已经过去的当生产日期，还没到的当到期日。
@@ -59,8 +62,26 @@ data class ParsedDates(
 object DateParser {
     private enum class Role { EXPIRY, PRODUCTION, NONE }
 
-    private class Hit(val date: LocalDate, val monthOnly: Boolean, val shortYear: Boolean, val start: Int, val raw: String) {
-        var role = Role.NONE
+    /** 两位年份的读法：26.05.08 是年.月.日，24.04.18 是日.月.年。 */
+    private enum class Order { YMD, DMY }
+
+    /** [latin]：字样是英文等拼音文字（决定两位年份按哪种顺序读）。 */
+    private class Label(val role: Role, val latin: Boolean)
+
+    private val NO_LABEL = Label(Role.NONE, false)
+
+    private class Hit(
+        var date: LocalDate,
+        val monthOnly: Boolean,
+        val start: Int,
+        val end: Int,
+        val raw: String,
+        /** 两位年份的日期有几种读得通的读法，等看过字样再定。 */
+        val readings: Map<Order, LocalDate> = emptyMap(),
+    ) {
+        var label = NO_LABEL
+        val role: Role get() = label.role
+        val shortYear: Boolean get() = readings.isNotEmpty()
 
         /** 只写到月的到期日（如「有效期至 2027.05」）按当月最后一天算。 */
         val asExpiry: LocalDate get() = if (monthOnly) date.with(TemporalAdjusters.lastDayOfMonth()) else date
@@ -69,29 +90,26 @@ object DateParser {
     private class Pattern(
         val regex: Regex,
         val monthOnly: Boolean = false,
-        val shortYear: Boolean = false,
         val toDate: (List<String>) -> LocalDate?,
     )
 
     private const val WS = "[ \\t]"
     private const val CN_NUM = "[一二两三四五六七八九十百]{1,5}"
+    // 日期到此为止：后面不是数字，或者是紧贴着的钟点（12时 / 12:30）
+    private const val END = "(?:(?!\\d)|(?=\\d{1,2}(?:$WS*[时点]|:\\d{2})))"
 
     private val PATTERNS = listOf(
-        // 2026.05.08 / 2026-5-8 / 2026年5月8日 / 2026 05 08
-        Pattern(Regex("(?<!\\d)(20\\d{2})(?:$WS*[年.\\-/]$WS*|$WS+)(\\d{1,2})(?:$WS*[月.\\-/]$WS*|$WS+)(\\d{1,2})(?:$WS*日)?(?!\\d)")) {
+        // 2026.05.08 / 2026-5-8 / 2026年5月8日 / 2026 05 08；后面紧跟的钟点（「2017.09.1312时」）不算进日
+        Pattern(Regex("(?<!\\d)(20\\d{2})(?:$WS*[年.\\-/]$WS*|$WS+)(\\d{1,2})(?:$WS*[月.\\-/]$WS*|$WS+)(\\d{1,2})(?:$WS*日)?$END")) {
             date(it[1].toInt(), it[2].toInt(), it[3].toInt())
         },
         // 20260508
         Pattern(Regex("(?<!\\d)(20\\d{2})(\\d{2})(\\d{2})(?!\\d)")) {
             date(it[1].toInt(), it[2].toInt(), it[3].toInt())
         },
-        // 08.05.2026（进口商品常见的日/月/年，不成立时再按月/日/年）
-        Pattern(Regex("(?<!\\d)(\\d{1,2})[./\\-](\\d{1,2})[./\\-](20\\d{2})(?!\\d)")) {
+        // 08.05.2026 / 13 / 12 / 2014（进口商品常见的日/月/年，不成立时再按月/日/年）
+        Pattern(Regex("(?<!\\d)(\\d{1,2})$WS*[./\\-]$WS*(\\d{1,2})$WS*[./\\-]$WS*(20\\d{2})$END")) {
             date(it[3].toInt(), it[2].toInt(), it[1].toInt()) ?: date(it[3].toInt(), it[1].toInt(), it[2].toInt())
-        },
-        // 26.05.08，两位年份容易误判，只在前面有字样时才用
-        Pattern(Regex("(?<![\\d.])(\\d{2})[./\\-](\\d{2})[./\\-](\\d{2})(?![\\d.])"), shortYear = true) {
-            date(2000 + it[1].toInt(), it[2].toInt(), it[3].toInt())
         },
         // 2027.05 / 2027年5月
         Pattern(Regex("(?<!\\d)(20\\d{2})$WS*[年.\\-/]$WS*(\\d{1,2})(?:$WS*月)?(?!\\d|[.\\-/]\\d)"), monthOnly = true) {
@@ -103,31 +121,55 @@ object DateParser {
         },
     )
 
+    // 26.05.08 / 24.04.18，两位年份容易误判，见 readShortYears
+    private val SHORT_YEAR = Regex("(?<![\\d.])(\\d{1,2})$WS*([./\\-])$WS*(\\d{1,2})$WS*\\2$WS*(\\d{1,2})(?![\\d.])")
+
     private val SHELF = Regex(
-        "(?:保质期|保存期|有效期|质保期|保鲜期|赏味期)$WS*(?:为|是)?$WS*:?$WS*(?:常温|冷藏|冷冻|未开封|密封)?$WS*(?:下|保存)?$WS*(?:为|:)?$WS*" +
+        "(?:保质期|保存期|有效期|质保期|保鲜期|赏味期)(?:限)?$WS*(?:为|是)?$WS*:?$WS*(?:常温|冷藏|冷冻|未开封|密封)?$WS*(?:下|保存)?$WS*(?:为|:)?$WS*" +
             "(\\d{1,4}|$CN_NUM)$WS*(个月|月|天|日|年)"
     )
     private val SHELF_EN = Regex("(?i)shelf$WS*life$WS*:?$WS*(\\d{1,4})$WS*(months?|days?|years?)")
     private val OPENED = Regex("开(?:封|启|瓶|袋)后[^\\d\\n]{0,8}?(\\d{1,3}|$CN_NUM)$WS*(天|日|周|星期|个月|月)")
 
     private val EXPIRY_KEYS = listOf(
-        "有效期至", "有效期到", "有效日期", "有效期", "保质期至", "保质期到", "保质期", "到期日期", "到期日", "到期",
-        "失效日期", "失效期", "截止日期", "限用日期", "此日期前", "最佳食用", "赏味期限",
-        "EXP", "BBE", "BB", "BEST BEFORE", "USE BY",
+        "有效期至", "有效期到", "有效日期", "有效期限", "有效期", "保质期至", "保质期到", "保质期", "到期日期", "到期日", "到期",
+        "失效日期", "失效期", "截止日期", "限用日期", "此日期前", "最佳食用", "赏味期限", "消费期限", "使用期限",
+        "유통기한", "소비기한",
+        "EXP", "EXPIRY DATE", "EXPIRATION DATE", "EXPIRY", "EXPIRES", "EXPIRATION",
+        "BBE", "BB", "BEST BEFORE", "BEST BY", "BEST IF USED BY", "USE BY", "USE BEFORE",
+        "MINDESTENS HALTBAR BIS", "HALTBAR BIS", "MHD", "VERBRAUCHEN BIS", "ENTRO", "ANTES DEL", "CADUCIDAD",
     )
     private val PRODUCTION_KEYS = listOf(
         "生产日期", "生产日", "生产", "制造日期", "制造", "产日", "出厂日期", "出厂",
-        "包装日期", "灌装日期", "加工日期", "MFG", "MFD", "PROD", "PD",
+        "包装日期", "灌装日期", "加工日期", "제조일자", "제조일", "제조",
+        "MFG", "MFD", "PROD", "PD", "PRODUCTION", "PRODUCED", "MANUFACTURE", "MANUFACTURED", "PKD", "PACKED",
     )
+    private val KEYS = EXPIRY_KEYS.map { it to Role.EXPIRY } + PRODUCTION_KEYS.map { it to Role.PRODUCTION }
+
+    /** 繁体和大写数字换成规则里用的写法，一个字换一个字，拍照页靠这个对上每一行。 */
+    private val CHAR_MAP: Map<Char, Char> = (
+        "製制產产質质賞赏費费個个開开後后啟启凍冻兩两鮮鲜溫温週周効效為为內内廠厂裝装時时ヶ个ヵ个" +
+            "壹一貳二贰二參三叁三肆四伍五陸六陆六柒七捌八玖九拾十佰百"
+        ).chunked(2).associate { it[0] to it[1] }
 
     private val OCR_ZERO = Regex("(?<=\\d)[Oo]|[Oo](?=\\d)")
     private val OCR_ONE = Regex("(?<=\\d)[lI|](?=\\d)")
+    // 13/12/2014 的细斜杠常被读成 | 或 l，要在把它们当成 1 之前换回斜杠
+    private val SLASH_BAR = Regex(
+        "(?<!\\d)\\d{1,2}$WS*[|lI]$WS*\\d{1,2}$WS*[|lI]$WS*20\\d{2}(?!\\d)|(?<!\\d)20\\d{2}$WS*[|lI]$WS*\\d{1,2}$WS*[|lI]$WS*\\d{1,2}(?!\\d)"
+    )
+    private val BAR = Regex("[|lI]")
+    // 第二个斜杠被读成 1：13/1212014
+    private val SLASH_ONE = Regex("(?<!\\d)(\\d{1,2})([/.])(\\d{2})1(20\\d{2})(?!\\d)")
 
     fun parse(raw: String, today: LocalDate = LocalDate.now()): ParsedDates {
         val text = normalize(raw)
         val hits = findDates(text, today)
-        hits.forEach { it.role = roleOf(contextBefore(text, it.start)) }
-        val usable = hits.filter { !it.shortYear || it.role != Role.NONE }
+        hits.forEach { hit ->
+            val before = labelBefore(contextBefore(text, hit.start))
+            hit.label = if (before.role != Role.NONE) before else labelAfter(contextAfter(text, hit.end))
+        }
+        val usable = readShortYears(hits, today)
         val shelf = findShelfLife(text)
         val opened = findOpenedDays(text)
         val matched = mutableListOf<String>()
@@ -177,7 +219,7 @@ object DateParser {
         return ParsedDates(shelfLife = shelf?.first, openedDays = opened, matched = matched)
     }
 
-    /** 全角转半角，并修正识别里常见的 O→0、l→1 混淆。 */
+    /** 全角转半角、繁体转简体，并修正识别里常见的 O→0、l→1、斜杠读成竖线或 1 的混淆。长度不变。 */
     fun normalize(raw: String): String {
         val sb = StringBuilder(raw.length)
         for (ch in raw) {
@@ -192,29 +234,63 @@ object DateParser {
                     '－', '—', '–', '―' -> '-'
                     '　' -> ' '
                     '\r' -> '\n'
-                    else -> ch
+                    else -> CHAR_MAP[ch] ?: ch
                 }
             )
         }
-        return OCR_ONE.replace(OCR_ZERO.replace(sb.toString(), "0"), "1")
+        val bars = SLASH_BAR.replace(OCR_ZERO.replace(sb.toString(), "0")) { BAR.replace(it.value, "/") }
+        val slashes = SLASH_ONE.replace(bars) { m -> m.groupValues.let { "${it[1]}${it[2]}${it[3]}${it[2]}${it[4]}" } }
+        return OCR_ONE.replace(slashes, "1")
     }
 
     private fun date(year: Int, month: Int, day: Int): LocalDate? = runCatching { LocalDate.of(year, month, day) }.getOrNull()
 
     private fun findDates(text: String, today: LocalDate): List<Hit> {
+        val inRange = { d: LocalDate -> d.year in today.year - 15..today.year + 15 }
         val taken = BooleanArray(text.length)
         val hits = mutableListOf<Hit>()
         for (pattern in PATTERNS) {
             for (match in pattern.regex.findAll(text)) {
                 val range = match.range
                 if (range.any { taken[it] }) continue
-                val date = pattern.toDate(match.groupValues) ?: continue
-                if (date.year < today.year - 15 || date.year > today.year + 15) continue
+                val date = pattern.toDate(match.groupValues)?.takeIf(inRange) ?: continue
                 range.forEach { taken[it] = true }
-                hits += Hit(date, pattern.monthOnly, pattern.shortYear, range.first, match.value.trim())
+                hits += Hit(date, pattern.monthOnly, range.first, range.last + 1, match.value.trim())
             }
         }
+        for (match in SHORT_YEAR.findAll(text)) {
+            val range = match.range
+            if (range.any { taken[it] }) continue
+            val (a, _, b, c) = match.destructured.toList().map { it.toIntOrNull() ?: 0 }
+            val readings = buildMap {
+                date(2000 + a, b, c)?.takeIf(inRange)?.let { put(Order.YMD, it) }
+                date(2000 + c, b, a)?.takeIf(inRange)?.let { put(Order.DMY, it) }
+            }
+            if (readings.isEmpty()) continue
+            range.forEach { taken[it] = true }
+            hits += Hit(readings.values.first(), false, range.first, range.last + 1, match.value.trim(), readings)
+        }
         return hits.sortedBy { it.start }
+    }
+
+    /**
+     * 两位年份的日期：有字样时，中日韩字样按年.月.日读，英文等字样按日.月.年读，读不通再换另一种；
+     * 没有字样的，至少两个能按同一种读法读通才用（取离今天近的那种），只有一个就不用，免得把别的数字当成日期。
+     */
+    private fun readShortYears(hits: List<Hit>, today: LocalDate): List<Hit> {
+        val bare = hits.filter { it.shortYear && it.role == Role.NONE }
+        val bareOrder = Order.entries
+            .filter { order -> bare.size >= 2 && bare.all { order in it.readings } }
+            .minByOrNull { order -> abs(ChronoUnit.DAYS.between(today, bare.maxOf { it.readings.getValue(order) })) }
+        for (hit in hits) {
+            if (!hit.shortYear) continue
+            hit.date = when {
+                hit.role != Role.NONE -> hit.readings[if (hit.label.latin) Order.DMY else Order.YMD] ?: hit.readings.values.first()
+                bareOrder != null -> hit.readings.getValue(bareOrder)
+                else -> continue
+            }
+        }
+        return hits.filter { !it.shortYear || it.role != Role.NONE || bareOrder != null }
     }
 
     /** 日期前面的文字；日期单独占一行时，看上一行（标签常在上一行）。 */
@@ -226,28 +302,64 @@ object DateParser {
         return text.substring(previousStart, lineStart - 1).takeLast(24)
     }
 
-    private fun roleOf(context: String): Role {
+    /** 日期后面的文字；同一行后面没有字时，看下一行（有的包装把「此日期前最佳」印在日期下面）。 */
+    private fun contextAfter(text: String, end: Int): String {
+        val lineEnd = text.indexOf('\n', end).takeIf { it >= 0 } ?: text.length
+        val sameLine = text.substring(end, lineEnd)
+        if (lineEnd == text.length || sameLine.any { it.isLetter() }) return sameLine.take(32)
+        val nextEnd = text.indexOf('\n', lineEnd + 1).takeIf { it >= 0 } ?: text.length
+        return text.substring(lineEnd + 1, nextEnd).take(32)
+    }
+
+    private fun labelBefore(context: String): Label {
         val ctx = SHELF.replace(context, " ").uppercase()
         var bestEnd = -1
-        var bestLength = 0
-        var role = Role.NONE
-        for ((keys, keyRole) in listOf(EXPIRY_KEYS to Role.EXPIRY, PRODUCTION_KEYS to Role.PRODUCTION)) {
-            for (key in keys) {
-                val index = ctx.lastIndexOf(key)
-                if (index < 0) continue
-                val end = index + key.length
-                if (end > bestEnd || (end == bestEnd && key.length > bestLength)) {
-                    bestEnd = end
-                    bestLength = key.length
-                    role = keyRole
-                }
+        var best: Pair<String, Role>? = null
+        for ((key, role) in KEYS) {
+            val index = ctx.lastIndexOf(key)
+            if (index < 0) continue
+            val end = index + key.length
+            if (end > bestEnd || (end == bestEnd && key.length > best!!.first.length)) {
+                bestEnd = end
+                best = key to role
             }
         }
-        if (role == Role.NONE) return role
+        val (key, role) = best ?: return NO_LABEL
         // 字样和日期之间隔着别的数字或太多字，说明不是在说这个日期
         val gap = ctx.substring(bestEnd)
-        return if (gap.length > 12 || gap.any { it.isDigit() }) Role.NONE else role
+        return if (gap.length > 12 || gap.any { it.isDigit() }) NO_LABEL else Label(role, key.isLatin())
     }
+
+    /** 日期后面要紧跟着字样，而且后面不能再有数字（那是在说下一个日期）；字样要是完整的词，免得 Exported 被当成 EXP。 */
+    private fun labelAfter(context: String): Label {
+        val ctx = SHELF.replace(context, " ").uppercase()
+        if (ctx.any { it.isDigit() }) return NO_LABEL
+        var bestIndex = Int.MAX_VALUE
+        var best: Pair<String, Role>? = null
+        for ((key, role) in KEYS) {
+            val index = wordIndex(ctx, key) ?: continue
+            if (index < bestIndex || (index == bestIndex && key.length > best!!.first.length)) {
+                bestIndex = index
+                best = key to role
+            }
+        }
+        val (key, role) = best ?: return NO_LABEL
+        return if (bestIndex > 6) NO_LABEL else Label(role, key.isLatin())
+    }
+
+    private fun wordIndex(ctx: String, key: String): Int? {
+        var from = 0
+        while (true) {
+            val index = ctx.indexOf(key, from)
+            if (index < 0) return null
+            val before = ctx.getOrNull(index - 1)
+            val after = ctx.getOrNull(index + key.length)
+            if (after?.isLetter() != true && (!key.isLatin() || before?.isLetter() != true)) return index
+            from = index + 1
+        }
+    }
+
+    private fun String.isLatin(): Boolean = all { it.code < 0x2E80 }
 
     private fun findShelfLife(text: String): Pair<ShelfLife, String>? {
         for (match in SHELF.findAll(text)) {
