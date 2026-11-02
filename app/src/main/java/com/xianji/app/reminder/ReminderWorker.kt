@@ -8,6 +8,7 @@ import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import androidx.work.workDataOf
 import com.xianji.app.XianjiApp
+import com.xianji.app.localized
 import java.time.Duration
 import java.time.LocalDate
 import java.time.LocalDateTime
@@ -15,7 +16,8 @@ import java.time.LocalDateTime
 class ReminderWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
     override suspend fun doWork(): Result {
         val container = (applicationContext as XianjiApp).container
-        val engine = ReminderEngine(container.items, container.reminderLogs, container.settings) { id, title, body ->
+        val texts = ReminderTexts(applicationContext.localized())
+        val engine = ReminderEngine(container.items, container.reminderLogs, container.settings, texts) { id, title, body ->
             Notifier.post(applicationContext, id, title, body)
         }
         val ok = runCatching { engine.run(LocalDate.now()) }.isSuccess

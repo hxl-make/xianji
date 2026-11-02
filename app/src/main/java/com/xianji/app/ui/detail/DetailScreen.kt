@@ -28,6 +28,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -37,6 +39,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
+import com.xianji.app.R
 import com.xianji.app.data.FamilyPrefs
 import com.xianji.app.data.FamilyRepository
 import com.xianji.app.data.Item
@@ -44,13 +47,18 @@ import com.xianji.app.data.ItemRepository
 import com.xianji.app.data.ItemStatus
 import com.xianji.app.data.PhotoStore
 import com.xianji.app.data.SettingsRepository
+import com.xianji.app.domain.Dose
+import com.xianji.app.domain.DoseUnit
 import com.xianji.app.domain.Fmt
 import com.xianji.app.domain.Freshness
+import com.xianji.app.domain.Money
+import com.xianji.app.domain.ShelfLife
 import com.xianji.app.domain.daysLeft
 import com.xianji.app.domain.effectiveExpiry
 import com.xianji.app.domain.freshnessOf
 import com.xianji.app.domain.remindLabel
 import com.xianji.app.domain.todayFlow
+import com.xianji.app.reminder.MedicineAlarm
 import com.xianji.app.ui.appViewModel
 import com.xianji.app.ui.components.BackHeader
 import com.xianji.app.ui.components.BottomActionBar
@@ -60,16 +68,19 @@ import com.xianji.app.ui.components.ItemThumb
 import com.xianji.app.ui.components.PrimaryButton
 import com.xianji.app.ui.components.SecondaryButton
 import com.xianji.app.ui.components.XDivider
+import com.xianji.app.ui.personName
+import com.xianji.app.ui.res
+import com.xianji.app.ui.text
 import com.xianji.app.ui.theme.Xj
 import com.xianji.app.ui.theme.XjIcons
+import java.time.LocalDate
+import java.time.temporal.ChronoUnit
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
-import java.time.LocalDate
-import java.time.temporal.ChronoUnit
 
 data class DetailState(
     val loaded: Boolean = false,
@@ -124,31 +135,31 @@ fun DetailScreen(itemId: Long, onBack: () -> Unit, onEdit: (Long) -> Unit) {
 
     Column(Modifier.fillMaxSize().background(c.ground)) {
         BackHeader("", onBack, divider = false) {
-            CircleIconButton(XjIcons.Edit, "编辑", { onEdit(item.id) }, background = Color.Transparent)
+            CircleIconButton(XjIcons.Edit, stringResource(R.string.edit), { onEdit(item.id) }, background = Color.Transparent)
             Box {
-                CircleIconButton(XjIcons.More, "更多", { menuOpen = true }, background = Color.Transparent)
+                CircleIconButton(XjIcons.More, stringResource(R.string.more), { menuOpen = true }, background = Color.Transparent)
                 DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
-                    DropdownMenuItem(text = { Text("删除") }, onClick = { menuOpen = false; confirmDelete = true })
+                    DropdownMenuItem(text = { Text(stringResource(R.string.delete)) }, onClick = { menuOpen = false; confirmDelete = true })
                 }
             }
         }
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Hero(item, state.today)
-            Details(item, state.today, state.timeLabel, if (state.family.isMe(item.addedBy)) "我" else item.addedBy, onOpened = vm::markOpened)
+            Details(item, state.today, state.timeLabel, state.family.personName(item.addedBy), onOpened = vm::markOpened)
         }
         BottomActionBar {
-            SecondaryButton("扔掉了", { vm.handle(ItemStatus.DISCARDED) }, Modifier.weight(1f), icon = XjIcons.Trash)
-            PrimaryButton(item.category.useLabel, { vm.handle(ItemStatus.USED) }, Modifier.weight(1f), icon = XjIcons.Check)
+            SecondaryButton(stringResource(R.string.action_tossed), { vm.handle(ItemStatus.DISCARDED) }, Modifier.weight(1f), icon = XjIcons.Trash)
+            PrimaryButton(stringResource(item.category.useLabel), { vm.handle(ItemStatus.USED) }, Modifier.weight(1f), icon = XjIcons.Check)
         }
     }
 
     if (confirmDelete) {
         AlertDialog(
             onDismissRequest = { confirmDelete = false },
-            title = { Text("删除「${item.name}」？") },
-            text = { Text("删除后不会出现在已处理的记录里。吃完或扔掉请用下面的按钮。") },
-            confirmButton = { TextButton(onClick = { confirmDelete = false; vm.delete() }) { Text("删除", color = c.danger) } },
-            dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("取消") } },
+            title = { Text(stringResource(R.string.detail_delete_title, item.name)) },
+            text = { Text(stringResource(R.string.detail_delete_text)) },
+            confirmButton = { TextButton(onClick = { confirmDelete = false; vm.delete() }) { Text(stringResource(R.string.delete), color = c.danger) } },
+            dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text(stringResource(R.string.cancel)) } },
         )
     }
 }
@@ -180,32 +191,42 @@ private fun Hero(item: Item, today: LocalDate) {
     ) {
         ItemThumb(item.photoPath, item.category, 112.dp, corner = 24.dp)
         Text(item.name, Modifier.padding(top = 8.dp), fontSize = 24.sp, fontWeight = FontWeight.Bold, color = c.text)
-        Text("${item.location.label} · ${item.quantity} 件 · ${item.category.label}", fontSize = 14.sp, color = c.textMuted)
+        Text(
+            "${stringResource(item.location.label)} · ${stringResource(R.string.detail_quantity, item.quantity)} · ${stringResource(item.category.label)}",
+            fontSize = 14.sp,
+            color = c.textMuted,
+        )
         Row(Modifier.padding(top = 4.dp).semantics(mergeDescendants = true) {}, verticalAlignment = Alignment.Bottom) {
             when {
-                left > 0 -> {
-                    Text("还剩 ", fontSize = 16.sp, fontWeight = FontWeight.Medium, color = color)
-                    Text("$left", fontSize = 52.sp, fontWeight = FontWeight.Bold, color = color)
-                    Text(" 天", fontSize = 16.sp, fontWeight = FontWeight.Medium, color = color)
-                }
-                left == 0L -> Text("今天到期", fontSize = 36.sp, fontWeight = FontWeight.Bold, color = color)
+                left == 0L -> Text(stringResource(R.string.badge_due_today), fontSize = 36.sp, fontWeight = FontWeight.Bold, color = color)
                 else -> {
-                    Text("已过期 ", fontSize = 16.sp, fontWeight = FontWeight.Medium, color = color)
-                    Text("${-left}", fontSize = 52.sp, fontWeight = FontWeight.Bold, color = color)
-                    Text(" 天", fontSize = 16.sp, fontWeight = FontWeight.Medium, color = color)
+                    // 数字放大显示，前后的字按语言放：「还剩 5 天」「5 days left」
+                    val days = if (left > 0) left else -left
+                    val template = res().getQuantityString(if (left > 0) R.plurals.detail_days_left else R.plurals.detail_days_overdue, days.toInt())
+                    val before = template.substringBefore("%1\$d")
+                    val after = template.substringAfter("%1\$d")
+                    if (before.isNotEmpty()) Text(before, fontSize = 16.sp, fontWeight = FontWeight.Medium, color = color)
+                    Text("$days", fontSize = 52.sp, fontWeight = FontWeight.Bold, color = color)
+                    if (after.isNotEmpty()) Text(after, fontSize = 16.sp, fontWeight = FontWeight.Medium, color = color)
                 }
             }
         }
         Column(Modifier.fillMaxWidth().padding(top = 10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            val progressText = stringResource(R.string.detail_progress, (progress * 100).toInt())
             Box(
                 Modifier.fillMaxWidth().height(8.dp).clip(RoundedCornerShape(4.dp)).background(c.divider)
-                    .semantics { contentDescription = "保质期已过去 ${(progress * 100).toInt()}%" },
+                    .semantics { contentDescription = progressText },
             ) {
                 Box(Modifier.fillMaxWidth(progress).height(8.dp).clip(RoundedCornerShape(4.dp)).background(bar))
             }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text("${Fmt.shortDate(start, today)} ${if (item.productionDate != null) "生产" else "添加"}", fontSize = 12.sp, color = c.textMuted)
-                Text("${Fmt.shortDate(expiry, today)} 到期", fontSize = 12.sp, color = c.textMuted)
+                val startText = Fmt.shortDate(res(), start, today)
+                Text(
+                    stringResource(if (item.productionDate != null) R.string.detail_made_on else R.string.detail_added_on, startText),
+                    fontSize = 12.sp,
+                    color = c.textMuted,
+                )
+                Text(stringResource(R.string.item_expires_on, Fmt.shortDate(res(), expiry, today)), fontSize = 12.sp, color = c.textMuted)
             }
         }
     }
@@ -214,24 +235,38 @@ private fun Hero(item: Item, today: LocalDate) {
 @Composable
 private fun Details(item: Item, today: LocalDate, timeLabel: String, addedBy: String, onOpened: () -> Unit) {
     val c = Xj.colors
+    val res = res()
     Column(Modifier.padding(horizontal = 12.dp).fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(c.surface)) {
         val expiry = item.effectiveExpiry()
-        InfoRow(XjIcons.Calendar, "到期日", value = Fmt.date(expiry), subtitle = if (expiry != item.expiryDate) "按开封时间提前了" else null)
+        InfoRow(
+            XjIcons.Calendar,
+            stringResource(R.string.detail_expiry_date),
+            value = Fmt.date(res, expiry),
+            subtitle = if (expiry != item.expiryDate) stringResource(R.string.detail_moved_up_by_opening) else null,
+        )
         item.productionDate?.let {
             XDivider(Modifier.padding(start = 62.dp))
-            InfoRow(XjIcons.Box, "生产日期", value = Fmt.date(it))
+            InfoRow(XjIcons.Box, stringResource(R.string.production_date), value = Fmt.date(res, it))
         }
         item.shelfLife?.let {
             XDivider(Modifier.padding(start = 62.dp))
-            InfoRow(XjIcons.Clock, "保质期", value = it)
+            InfoRow(XjIcons.Clock, stringResource(R.string.shelf_life), value = ShelfLife.fromLabel(it)?.text(res) ?: it)
+        }
+        item.priceCents?.let {
+            XDivider(Modifier.padding(start = 62.dp))
+            InfoRow(XjIcons.Chart, stringResource(R.string.detail_price), value = stringResource(R.string.money_yuan, Money.format(it)))
         }
         item.openedShelfDays?.let { days ->
             XDivider(Modifier.padding(start = 62.dp))
             val opened = item.openedDate
             if (opened == null) {
-                InfoRow(XjIcons.Unlock, "开封后 $days 天内用完", subtitle = "还没开封") {
+                InfoRow(
+                    XjIcons.Unlock,
+                    pluralStringResource(R.plurals.detail_use_within, days, days),
+                    subtitle = stringResource(R.string.detail_not_opened),
+                ) {
                     Text(
-                        "我开封了",
+                        stringResource(R.string.detail_i_opened_it),
                         Modifier.clip(RoundedCornerShape(18.dp)).background(c.tint).clickable(role = Role.Button, onClick = onOpened)
                             .padding(horizontal = 14.dp, vertical = 8.dp),
                         color = c.link,
@@ -240,13 +275,32 @@ private fun Details(item: Item, today: LocalDate, timeLabel: String, addedBy: St
                     )
                 }
             } else {
-                InfoRow(XjIcons.Unlock, "已开封", value = "${Fmt.shortDate(opened, today)} · $days 天内用完")
+                InfoRow(
+                    XjIcons.Unlock,
+                    stringResource(R.string.item_opened),
+                    value = pluralStringResource(R.plurals.detail_opened_value, days, Fmt.shortDate(res, opened, today), days),
+                )
             }
         }
         XDivider(Modifier.padding(start = 62.dp))
-        val remind = if (item.remindDays == 0) "到期当天" else "提前 ${remindLabel(item.remindDays)}"
-        InfoRow(XjIcons.Bell, "提醒", value = "$remind · $timeLabel")
+        val remind = if (item.remindDays == 0) {
+            stringResource(R.string.remind_on_the_day)
+        } else {
+            stringResource(R.string.remind_before, remindLabel(res, item.remindDays))
+        }
+        InfoRow(XjIcons.Bell, stringResource(R.string.detail_reminder), value = "$remind · $timeLabel")
+        val doseTimes = Dose.parseTimes(item.doseTimes)
+        if (doseTimes.isNotEmpty()) {
+            XDivider(Modifier.padding(start = 62.dp))
+            val amount = MedicineAlarm.amountText(res, item.doseAmount, DoseUnit.of(item.doseUnit))
+            InfoRow(
+                XjIcons.Pill,
+                stringResource(R.string.dose_label),
+                subtitle = pluralStringResource(R.plurals.dose_summary, doseTimes.size, doseTimes.size, amount),
+                value = doseTimes.joinToString(" ") { Dose.label(it) },
+            )
+        }
         XDivider(Modifier.padding(start = 62.dp))
-        InfoRow(XjIcons.User, "添加", value = "$addedBy · ${Fmt.shortDate(Fmt.dateOf(item.createdAt), today)}")
+        InfoRow(XjIcons.User, stringResource(R.string.detail_added_by), value = "$addedBy · ${Fmt.shortDate(res, Fmt.dateOf(item.createdAt), today)}")
     }
 }

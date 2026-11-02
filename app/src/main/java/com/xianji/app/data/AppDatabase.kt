@@ -44,6 +44,10 @@ interface ItemDao {
     @Query("SELECT COUNT(*) FROM items WHERE status = :status AND deleted = 0 AND handledAt >= :from AND handledAt < :to")
     suspend fun countHandled(status: ItemStatus, from: Long, to: Long): Int
 
+    /** 月度汇报用：这段时间里吃完／扔掉的物品。 */
+    @Query("SELECT * FROM items WHERE status != 'ACTIVE' AND deleted = 0 AND handledAt >= :from AND handledAt < :to ORDER BY handledAt")
+    suspend fun handledBetween(from: Long, to: Long): List<Item>
+
     @Query("SELECT * FROM items WHERE id = :id AND deleted = 0")
     fun observe(id: Long): Flow<Item?>
 
@@ -63,14 +67,17 @@ interface ItemDao {
     @Query("SELECT * FROM items")
     suspend fun allForSync(): List<Item>
 
+    @Query("SELECT MAX(updatedAt) FROM items")
+    suspend fun maxUpdatedAt(): Long?
+
     @Insert
     suspend fun insert(item: Item): Long
 
     @Update
     suspend fun update(item: Item)
 
-    @Query("UPDATE items SET status = :status, handledAt = :at, handledBy = :by, updatedAt = :now WHERE id = :id")
-    suspend fun setStatus(id: Long, status: ItemStatus, at: Long?, by: String?, now: Long)
+    @Query("UPDATE items SET status = :status, handledAt = :at, handledBy = :by, handledById = :byId, updatedAt = :now WHERE id = :id")
+    suspend fun setStatus(id: Long, status: ItemStatus, at: Long?, by: String?, byId: String?, now: Long)
 
     @Query("UPDATE items SET deleted = 1, photoPath = NULL, updatedAt = :now WHERE id = :id")
     suspend fun markDeleted(id: Long, now: Long)
@@ -78,13 +85,24 @@ interface ItemDao {
     @Query("UPDATE items SET notifiedStage = :stage WHERE id = :id")
     suspend fun setNotifiedStage(id: Long, stage: Int)
 
-    /** 加入家庭后，把单机时期的「我」改成自己的称呼，家人那边才看得出是谁添加、谁处理的。 */
+    /** 加入家庭后，把单机时期的「我」（[com.xianji.app.data.ME_PLACEHOLDER]）改成自己的称呼，家人那边才看得出是谁添加、谁处理的。 */
     @Query(
         "UPDATE items SET addedBy = CASE WHEN addedBy = '我' THEN :name ELSE addedBy END, " +
             "handledBy = CASE WHEN handledBy = '我' THEN :name ELSE handledBy END, updatedAt = :now " +
             "WHERE addedBy = '我' OR handledBy = '我'"
     )
     suspend fun renameAdder(name: String, now: Long)
+
+    /**
+     * 改称呼后，把自己添加／处理过的物品上的旧称呼换成新的。updatedAt 只加 1：
+     * 家人在这期间改过同一件物品时，以家人的改动为准，这件物品顶多还显示旧称呼。
+     */
+    @Query(
+        "UPDATE items SET addedBy = CASE WHEN addedBy = :oldName THEN :newName ELSE addedBy END, " +
+            "handledBy = CASE WHEN handledBy = :oldName THEN :newName ELSE handledBy END, updatedAt = updatedAt + 1 " +
+            "WHERE addedBy = :oldName OR handledBy = :oldName"
+    )
+    suspend fun renamePerson(oldName: String, newName: String)
 }
 
 @Dao
@@ -123,6 +141,9 @@ interface MemberDao {
     @Query("SELECT * FROM members WHERE id = :id")
     suspend fun get(id: String): Member?
 
+    @Query("SELECT MAX(updatedAt) FROM members")
+    suspend fun maxUpdatedAt(): Long?
+
     @Upsert
     suspend fun upsert(member: Member)
 
@@ -156,19 +177,78 @@ interface ChatDao {
     @Insert(onConflict = androidx.room.OnConflictStrategy.IGNORE)
     suspend fun insert(message: ChatMessage): Long
 
+    @Query("SELECT * FROM chat_messages WHERE uid = :uid")
+    suspend fun getByUid(uid: String): ChatMessage?
+
+    @Update
+    suspend fun update(message: ChatMessage)
+
     @Query("DELETE FROM chat_messages")
     suspend fun clear()
 }
 
-@Database(entities = [Item::class, ReminderLog::class, Member::class, BtPeer::class, ChatMessage::class], version = 4, exportSchema = false)
+@Dao
+interface LikeDao {
+    @Query("SELECT * FROM likes WHERE liked = 1")
+    fun observeLiked(): Flow<List<Like>>
+
+    /** 同步时取消的也发出去。 */
+    @Query("SELECT * FROM likes")
+    suspend fun all(): List<Like>
+
+    @Query("SELECT * FROM likes WHERE itemUid = :itemUid AND memberId = :memberId")
+    suspend fun get(itemUid: String, memberId: String): Like?
+
+    @Query("SELECT MAX(updatedAt) FROM likes")
+    suspend fun maxUpdatedAt(): Long?
+
+    @Upsert
+    suspend fun upsert(like: Like)
+}
+
+@Database(entities = [Item::class, ReminderLog::class, Member::class, BtPeer::class, ChatMessage::class, Like::class], version = 7, exportSchema = false)
 @TypeConverters(Converters::class)
 abstract class AppDatabase : RoomDatabase() {
     abstract fun itemDao(): ItemDao
     abstract fun reminderDao(): ReminderDao
     abstract fun memberDao(): MemberDao
     abstract fun chatDao(): ChatDao
+    abstract fun likeDao(): LikeDao
 
     companion object {
+        /** 药品加吃药提醒；记下谁吃完的成员 id；新增点赞表。 */
+        val MIGRATION_6_7 = object : Migration(6, 7) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `items` ADD COLUMN `doseTimes` TEXT")
+                db.execSQL("ALTER TABLE `items` ADD COLUMN `doseAmount` TEXT")
+                db.execSQL("ALTER TABLE `items` ADD COLUMN `doseUnit` TEXT")
+                db.execSQL("ALTER TABLE `items` ADD COLUMN `doseFor` TEXT")
+                db.execSQL("ALTER TABLE `items` ADD COLUMN `handledById` TEXT")
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `likes` (`itemUid` TEXT NOT NULL, `memberId` TEXT NOT NULL, `memberName` TEXT NOT NULL, " +
+                        "`liked` INTEGER NOT NULL, `updatedAt` INTEGER NOT NULL, PRIMARY KEY(`itemUid`, `memberId`))"
+                )
+            }
+        }
+
+        /** 物品加价格、营养种类和净含量；家庭群消息加月度汇报内容。 */
+        val MIGRATION_5_6 = object : Migration(5, 6) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `items` ADD COLUMN `priceCents` INTEGER")
+                db.execSQL("ALTER TABLE `items` ADD COLUMN `food` TEXT")
+                db.execSQL("ALTER TABLE `items` ADD COLUMN `grams` INTEGER")
+                db.execSQL("ALTER TABLE `chat_messages` ADD COLUMN `content` TEXT")
+            }
+        }
+
+        /** 提醒记录存内容，切换语言后按新语言显示；成员加头像。 */
+        val MIGRATION_4_5 = object : Migration(4, 5) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `reminders` ADD COLUMN `content` TEXT")
+                db.execSQL("ALTER TABLE `members` ADD COLUMN `avatar` TEXT")
+            }
+        }
+
         /** 记下谁吃完／扔掉的。 */
         val MIGRATION_3_4 = object : Migration(3, 4) {
             override fun migrate(db: SupportSQLiteDatabase) {

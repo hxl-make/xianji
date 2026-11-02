@@ -1,4 +1,655 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">鲜记</string>
+
+    <!-- 通用 -->
+    <string name="back">返回</string>
+    <string name="ok">确定</string>
+    <string name="cancel">取消</string>
+    <string name="done">完成</string>
+    <string name="save">保存</string>
+    <string name="delete">删除</string>
+    <string name="me">我</string>
+
+    <!-- 日期格式（java.time 的格式写法） -->
+    <string name="pattern_date">y年M月d日</string>
+    <string name="pattern_short_date">M月d日</string>
+    <string name="stamp_today">今天 %1$s</string>
+    <string name="stamp_yesterday">昨天 %1$s</string>
+    <string name="stamp_other">%1$s %2$s</string>
+
+    <!-- 分类、位置 -->
+    <string name="category_food">食品</string>
+    <string name="category_drink">饮品</string>
+    <string name="category_medicine">药品</string>
+    <string name="category_cosmetic">化妆品</string>
+    <string name="category_other">其他</string>
+    <string name="location_fridge">冰箱</string>
+    <string name="location_freezer">冷冻</string>
+    <string name="location_pantry">常温</string>
+    <string name="location_medicine_box">药箱</string>
+    <string name="location_vanity">化妆台</string>
+    <string name="action_finished_eating">吃完了</string>
+    <string name="action_used_up">用完了</string>
+
+    <!-- 还剩几天 -->
+    <plurals name="badge_overdue">
+        <item quantity="other">过期 %1$d 天</item>
+    </plurals>
+    <string name="badge_due_today">今天到期</string>
+    <string name="badge_due_tomorrow">明天到期</string>
+    <plurals name="badge_days_left">
+        <item quantity="other">还剩 %1$d 天</item>
+    </plurals>
+    <string name="phrase_expired">已过期</string>
+    <string name="phrase_due_today">今天到期</string>
+    <string name="phrase_due_tomorrow">明天到期</string>
+    <plurals name="phrase_days_left">
+        <item quantity="other">还剩 %1$d 天</item>
+    </plurals>
+    <string name="remind_same_day">当天</string>
+    <plurals name="remind_days">
+        <item quantity="other">%1$d 天</item>
+    </plurals>
+
+    <!-- 通知、提醒记录 -->
+    <string name="channel_name">到期提醒</string>
+    <string name="channel_description">物品快过期时提醒你</string>
+    <string name="pattern_month">M 月</string>
+    <string name="month_summary">%1$s小结</string>
+    <string name="reminder_one_title">%1$s %2$s</string>
+    <plurals name="reminder_expired_title">
+        <item quantity="other">%1$d 件物品已过期</item>
+    </plurals>
+    <plurals name="reminder_soon_title">
+        <item quantity="other">%1$d 件物品快过期</item>
+    </plurals>
+    <plurals name="reminder_mixed_title">
+        <item quantity="other">%1$d 件物品需要处理</item>
+    </plurals>
+    <string name="reminder_one_body_expired">放在%1$s，记得处理一下</string>
+    <string name="reminder_one_body">放在%1$s，%2$s到期</string>
+    <string name="list_separator">，</string>
+    <string name="colon_separator">：</string>
+    <string name="reminder_list_item">%1$s%2$s</string>
+    <string name="reminder_summary_body">按时用完 %1$d 件，浪费 %2$d 件</string>
+    <string name="reminder_joined_title">%1$s 加入了「%2$s」</string>
+    <plurals name="reminder_joined_body">
+        <item quantity="other">现在一共 %1$d 位家庭成员，快过期提醒会发给每个人</item>
+    </plurals>
+    <string name="notify_mentioned_one">%1$s 在「%2$s」@了你</string>
+    <plurals name="notify_mentioned_many">
+        <item quantity="other">%1$d 条消息@了你</item>
+    </plurals>
+    <string name="notify_message_line">%1$s：%2$s</string>
+    <string name="join_request_title">%1$s 想加入「%2$s」</string>
+    <string name="notify_join_request_body">打开鲜记点「同意」</string>
+
+    <!-- 保质期、识别说明 -->
+    <plurals name="shelf_days">
+        <item quantity="other">%1$d 天</item>
+    </plurals>
+    <plurals name="shelf_months">
+        <item quantity="other">%1$d 个月</item>
+    </plurals>
+    <plurals name="shelf_years">
+        <item quantity="other">%1$d 年</item>
+    </plurals>
+    <string name="shelf_unit_day">天</string>
+    <string name="shelf_unit_month">个月</string>
+    <string name="shelf_unit_year">年</string>
+    <string name="source_labeled">包装上写的到期日</string>
+    <string name="source_computed">生产日期 + 保质期 %1$s</string>
+    <string name="source_guessed">按包装上的日期推测，请核对</string>
+    <string name="source_production_only">找到生产日期，请补上保质期</string>
+    <string name="source_none">没有识别到日期</string>
+
+    <!-- 底部导航、公共组件 -->
+    <string name="tab_home">首页</string>
+    <string name="tab_alerts">提醒</string>
+    <string name="tab_family">家庭</string>
+    <string name="tab_me">我的</string>
+    <string name="scan_add">拍照添加</string>
+    <plurals name="unread_count">
+        <item quantity="other">%1$d 条未读</item>
+    </plurals>
+    <string name="join_request_text">对方在附近摇了摇手机。同意后，对方能看到家里的物品和家庭群。</string>
+    <string name="join_request_allow">同意</string>
+    <string name="join_request_decline">拒绝</string>
+
+    <!-- 首页 -->
+    <string name="search">搜索</string>
+    <string name="undo">撤销</string>
+    <string name="filter_all">全部</string>
+    <string name="label_with_unread">%1$s，%2$s</string>
+    <string name="action_tossed">扔掉了</string>
+    <string name="marked_finished_eating">%1$s · 已标记吃完了</string>
+    <string name="marked_used_up">%1$s · 已标记用完了</string>
+    <string name="marked_tossed">%1$s · 已标记扔掉了</string>
+    <string name="item_opened">已开封</string>
+    <string name="item_expires_on">%1$s到期</string>
+    <string name="home_empty_title">还没有物品</string>
+    <string name="home_empty_text">拍一下包装上的保质期，快过期时提醒你</string>
+    <string name="home_needs_attention">需要处理</string>
+    <string name="home_fresh">新鲜</string>
+    <string name="home_no_match_title">这里没有物品</string>
+    <string name="home_no_match_text">换个位置或关键词试试</string>
+    <string name="home_search_hint">搜索物品</string>
+    <string name="home_stat_expired">已过期</string>
+    <string name="home_stat_soon">快过期</string>
+    <string name="home_stat_total">全部物品</string>
+
+    <!-- 提醒页 -->
+    <string name="alerts_today">今天</string>
+    <string name="alerts_earlier">更早</string>
+    <string name="alerts_mark_all_read">全部已读</string>
+    <string name="alerts_settings">提醒设置</string>
+    <string name="alerts_unread">未读</string>
+    <string name="alerts_unread_count">未读 %1$d</string>
+    <string name="alerts_no_unread">没有未读提醒</string>
+    <string name="alerts_empty_title">还没有提醒</string>
+    <string name="alerts_empty_text">快过期的物品会在每天固定时间合并成一条提醒</string>
+
+    <!-- 已处理的物品 -->
+    <string name="state_eaten">吃完了</string>
+    <string name="state_used_up">用完了</string>
+    <string name="state_tossed">扔掉了</string>
+    <string name="history_handled_by">%1$s%2$s</string>
+    <string name="history_handled_by_me">我%1$s</string>
+    <string name="history_title">已处理的物品</string>
+    <string name="history_empty_title">还没有处理过的物品</string>
+    <string name="history_empty_text">在首页点「吃完了」或「扔掉了」后会出现在这里</string>
+    <string name="history_restore">恢复</string>
+
+    <!-- 物品详情 -->
+    <string name="edit">编辑</string>
+    <string name="more">更多</string>
+    <string name="production_date">生产日期</string>
+    <string name="shelf_life">保质期</string>
+    <string name="remind_on_the_day">到期当天</string>
+    <string name="remind_before">提前 %1$s</string>
+    <string name="detail_delete_title">删除「%1$s」？</string>
+    <string name="detail_delete_text">删除后不会出现在已处理的记录里。吃完或扔掉请用下面的按钮。</string>
+    <string name="detail_quantity">%1$d 件</string>
+    <plurals name="detail_days_left">
+        <item quantity="other">还剩 %1$d 天</item>
+    </plurals>
+    <plurals name="detail_days_overdue">
+        <item quantity="other">已过期 %1$d 天</item>
+    </plurals>
+    <string name="detail_progress">保质期已过去 %1$d%%</string>
+    <string name="detail_made_on">%1$s 生产</string>
+    <string name="detail_added_on">%1$s 添加</string>
+    <string name="detail_expiry_date">到期日</string>
+    <string name="detail_moved_up_by_opening">按开封时间提前了</string>
+    <plurals name="detail_use_within">
+        <item quantity="other">开封后 %1$d 天内用完</item>
+    </plurals>
+    <string name="detail_not_opened">还没开封</string>
+    <string name="detail_i_opened_it">我开封了</string>
+    <plurals name="detail_opened_value">
+        <item quantity="other">%1$s · %2$d 天内用完</item>
+    </plurals>
+    <string name="detail_reminder">提醒</string>
+    <string name="detail_added_by">添加</string>
+
+    <!-- 添加 / 编辑物品 -->
+    <string name="edit_title_new">确认信息</string>
+    <string name="edit_title_edit">编辑物品</string>
+    <string name="edit_scan_found">从照片识别到 · %1$s</string>
+    <string name="edit_scan_none">没有识别到日期，请手动填写</string>
+    <string name="edit_mode_production">生产日期 + 保质期</string>
+    <string name="edit_pick_expiry">选择到期日</string>
+    <string name="edit_shelf_amount">保质期数字</string>
+    <string name="edit_computed_caption">按生产日期 + 保质期自动推算</string>
+    <string name="edit_change_date">修改日期</string>
+    <string name="edit_pick_date">选择日期</string>
+    <string name="edit_number_hint">数字</string>
+    <string name="edit_name">名称</string>
+    <string name="edit_name_hint">比如：牛奶、面包</string>
+    <string name="edit_category">分类</string>
+    <string name="edit_location">放在哪</string>
+    <string name="edit_quantity">数量</string>
+    <string name="edit_decrease">减少</string>
+    <string name="edit_increase">增加</string>
+    <string name="edit_take_photo">拍商品图</string>
+    <string name="edit_replace_photo">换图</string>
+    <string name="edit_replace_photo_description">换一张商品图</string>
+    <string name="edit_remind_label">提前多久提醒</string>
+    <plurals name="edit_remind_default_days">
+        <item quantity="other">%1$s默认提前 %2$d 天提醒，每天 %3$s</item>
+    </plurals>
+    <string name="edit_remind_default_same_day">%1$s默认到期当天提醒，每天 %2$s</string>
+    <plurals name="edit_remind_custom_days">
+        <item quantity="other">已改为提前 %1$d 天提醒，每天 %2$s</item>
+    </plurals>
+    <string name="edit_remind_custom_same_day">已改为到期当天提醒，每天 %1$s</string>
+    <string name="edit_opened_label">开封后另算保质期</string>
+    <string name="edit_opened_hint">酱料、牛奶、化妆品开封后会变短</string>
+    <plurals name="edit_use_within">
+        <item quantity="other">%1$d 天内用完</item>
+    </plurals>
+    <string name="edit_opened_tip">开封那天在详情页点「我开封了」，到期日会自动提前</string>
+
+    <!-- 拍照识别 -->
+    <string name="close">关闭</string>
+    <string name="scan_camera_failed">相机打不开，请稍后再试</string>
+    <string name="scan_photo_bad">照片没拍好，再试一次</string>
+    <string name="scan_capture_failed">拍照失败，再试一次</string>
+    <string name="scan_title_date">拍保质期</string>
+    <string name="scan_hint_date">把日期放进框里，会自动识别</string>
+    <string name="scan_hint_photo">拍一张商品正面，方便在列表里认出它</string>
+    <string name="scan_recognizing">正在识别…</string>
+    <string name="scan_saving">正在保存…</string>
+    <string name="scan_torch_on">打开补光</string>
+    <string name="scan_torch_off">关闭补光</string>
+    <string name="scan_made_on">生产日期 %1$s</string>
+    <string name="scan_recognized">已识别 · %1$s</string>
+    <string name="scan_use">使用</string>
+    <string name="scan_gallery">相册</string>
+    <string name="scan_shoot">拍照</string>
+    <string name="scan_manual">手动输入</string>
+    <string name="scan_permission_title">需要相机权限才能拍保质期</string>
+    <string name="scan_permission_denied">也可以去系统设置里打开，或者直接手动输入</string>
+    <string name="scan_permission_text">照片只保存在这台手机上</string>
+    <string name="scan_permission_button">允许使用相机</string>
+
+    <!-- 家庭页 -->
+    <string name="create">创建</string>
+    <string name="name_separator">、</string>
+    <string name="bluetooth">蓝牙</string>
+    <string name="wifi">Wi-Fi</string>
+    <string name="my_name_label">你在家里的称呼</string>
+    <string name="my_name_hint">比如：爸爸、妈妈</string>
+    <string name="family_invite">邀请家人</string>
+    <string name="family_leave">退出家庭</string>
+    <string name="family_leave_title">退出「%1$s」？</string>
+    <string name="family_leave_text">退出后不再和家人同步，你手机上的物品会保留。</string>
+    <string name="family_leave_confirm">退出</string>
+    <string name="family_intro_title">和家人一起管理</string>
+    <string name="family_intro_text">邀请家人加入后，大家看到同一份物品清单，\n快过期时每个人都会收到提醒</string>
+    <string name="family_feature_wifi_title">同一个 Wi-Fi 自动同步</string>
+    <string name="family_feature_wifi_text">家人打开鲜记时，互相同步物品和照片</string>
+    <string name="family_feature_bt_title">没有 Wi-Fi 时用蓝牙</string>
+    <string name="family_feature_bt_text">在蓝牙列表里选家人的手机，也能同步</string>
+    <string name="family_feature_join_title">有人加入，全家都收到通知</string>
+    <string name="family_feature_join_text">例如「小雨 加入了“我们家”」</string>
+    <string name="family_create">创建家庭</string>
+    <string name="family_join">加入家人的家庭</string>
+    <plurals name="family_member_count">
+        <item quantity="other">%1$d 位成员</item>
+    </plurals>
+    <plurals name="family_item_count">
+        <item quantity="other">%1$d 件物品</item>
+    </plurals>
+    <string name="family_syncing">同步中…</string>
+    <string name="family_sync_now">立即同步</string>
+    <string name="family_chat">家庭群</string>
+    <string name="family_chat_empty">还没有消息，和家人打个招呼吧</string>
+    <string name="family_nobody_online">附近没有家人在线</string>
+    <string name="family_online">在线：%1$s</string>
+    <string name="family_last_sync">%1$s 和%2$s同步了（%3$s）</string>
+    <string name="family_sync_hint">家人打开鲜记、连同一个 Wi-Fi 或开着蓝牙时会自动同步</string>
+    <string name="family_member_fallback">家人</string>
+    <string name="family_members">成员</string>
+    <string name="family_member_me">%1$s（我）</string>
+    <string name="family_owner">创建者</string>
+    <string name="family_new_member">新成员</string>
+    <string name="family_joined_on">%1$s加入</string>
+    <string name="family_default_name">我们家</string>
+    <string name="family_name_label">家庭名称</string>
+
+    <!-- 家庭群 -->
+    <string name="chat_everyone">所有人</string>
+    <string name="chat_everyone_avatar">全</string>
+    <plurals name="chat_people">
+        <item quantity="other">%1$d 人</item>
+    </plurals>
+    <string name="chat_empty_title">和家人聊聊吧</string>
+    <string name="chat_empty_text">输入 @ 可以提醒某个家人</string>
+    <string name="chat_mention">提到家人</string>
+    <string name="chat_message">消息</string>
+    <string name="chat_input_hint">发消息，输入 @ 提到家人</string>
+    <string name="chat_send">发送</string>
+    <string name="chat_mention_who">提到谁</string>
+
+    <!-- 邀请家人 -->
+    <string name="invite_title">邀请家人加入「%1$s」</string>
+    <string name="invite_text">家人加入后，大家看到同一份物品清单，\n快过期时每个人都会收到提醒</string>
+    <string name="invite_shake">摇一摇加入</string>
+    <string name="invite_shake_on">家人摇一摇手机就会来申请，你点「同意」即可</string>
+    <string name="invite_shake_off">打开后，同一个 Wi-Fi 下的家人摇一摇就能申请加入</string>
+    <string name="invite_or_code">或者用邀请码</string>
+    <string name="invite_code_valid">这个页面开着时有效</string>
+    <string name="invite_waiting">等待家人加入…</string>
+    <string name="invite_joined">%1$s 已加入</string>
+    <string name="invite_how">家人怎么加入</string>
+    <string name="invite_step_open">家人打开鲜记 → 家庭 → 加入家人的家庭</string>
+    <string name="invite_step_wifi">连着同一个 Wi-Fi：会自动找到「%1$s」，输入上面的邀请码</string>
+    <string name="invite_step_bt_visible">没有 Wi-Fi：家人用蓝牙搜索，选「%1$s」</string>
+    <string name="invite_step_bt">没有 Wi-Fi：先开启蓝牙邀请，家人用蓝牙搜索这台手机</string>
+    <string name="invite_bt_button">开启蓝牙邀请</string>
+    <string name="invite_bt_on">蓝牙已开启，5 分钟内家人可以搜到这台手机</string>
+    <string name="invite_manual_address">自动找不到时，让家人手动输入：%1$s</string>
+
+    <!-- 加入家庭 -->
+    <string name="my_name">称呼</string>
+    <string name="join_title">加入家庭</string>
+    <string name="join_shake_need_name">先填写你在家里的称呼，再摇一摇</string>
+    <string name="join_shake_none">附近没有开启摇一摇的家庭：请家人在 家庭 → 邀请家人 里打开「摇一摇加入」，并连同一个 Wi-Fi</string>
+    <string name="join_error_wrong_code">邀请码不对，再和家人核对一下（输错 5 次会换新邀请码）</string>
+    <string name="join_error_shake_closed">对方已经关闭了摇一摇</string>
+    <string name="join_error_no_invite">对方没有打开「邀请家人」页面</string>
+    <string name="join_error_declined">对方没有同意，或者 1 分钟内没有回应</string>
+    <string name="join_error_upgrade">两台手机的鲜记版本不一样，请都升级到最新版后再加入</string>
+    <string name="join_error_bluetooth">蓝牙连不上：请确认家人打开了鲜记的邀请页，并且两台手机离得不远</string>
+    <string name="join_error_wifi">连不上：请确认两台手机连的是同一个 Wi-Fi，也可以换蓝牙试试</string>
+    <string name="join_pick_phone">选择家人的手机</string>
+    <string name="join_pick_phone_hint">家人要先打开 家庭 → 邀请家人</string>
+    <string name="join_same_wifi">同一个 Wi-Fi</string>
+    <string name="join_looking">正在寻找…</string>
+    <string name="join_phone_of">%1$s · %2$s的手机</string>
+    <string name="join_search_bt">搜索蓝牙设备</string>
+    <string name="join_pick_bt_hint">选家人邀请页上写的手机名</string>
+    <string name="join_bt_paired">%1$s（已配对）</string>
+    <string name="join_searching_bt">正在搜索蓝牙设备…</string>
+    <string name="join_search_again">重新搜索</string>
+    <string name="join_manual">都找不到？手动输入地址</string>
+    <string name="join_address_hint">家人邀请页最下面的地址，如 192.168.1.23</string>
+    <string name="join_address">地址</string>
+    <string name="join_code">邀请码</string>
+    <string name="join_code_hint">6 位数字</string>
+    <string name="join_joining">正在加入…</string>
+    <string name="join_button">加入</string>
+    <string name="join_shake_text">家人打开「摇一摇加入」后，摇一摇手机就能申请，对方同意即可加入</string>
+    <string name="join_shake_waiting">已发出申请，等待「%1$s」的%2$s同意…</string>
+    <string name="join_shake_choose">附近有几个家庭开着摇一摇，选你要加入的：</string>
+    <string name="join_shake_tap">摇不动？点这里</string>
+    <string name="join_done_title">你已加入「%1$s」</string>
+    <string name="join_done_text">邀请你的家人已经收到通知，其他家人打开鲜记时也会收到</string>
+    <plurals name="join_done_shared">
+        <item quantity="other">你手机上的 %1$d 件物品也已经和家人共享</item>
+    </plurals>
+    <string name="join_done_button">开始使用</string>
+
+    <!-- 我的 -->
+    <string name="me_member_of">「%1$s」的成员 · 和家人自动同步</string>
+    <string name="me_local_only">数据保存在这台手机上</string>
+    <string name="me_edit_name">修改称呼</string>
+    <string name="me_name_dialog_text">家人在家庭页和家庭群里看到的是这个称呼</string>
+    <string name="me_notifications_off">通知没打开，快过期时收不到提醒</string>
+    <string name="me_notifications_turn_on">打开通知</string>
+    <string name="me_stat_used">按时用完</string>
+    <string name="me_stat_wasted">浪费</string>
+    <string name="me_stat_active">正在保存</string>
+    <string name="me_section_reminders">提醒</string>
+    <string name="me_daily_time">每天提醒时间</string>
+    <string name="me_remind_ahead">提前几天提醒</string>
+    <string name="me_remind_ahead_hint">新添加的物品按这里的天数提醒，每件物品也能单独改。</string>
+    <string name="me_day_of">到期当天再提醒一次</string>
+    <string name="me_check_now">现在检查一次</string>
+    <string name="me_check_now_text">有需要处理的物品会马上通知你</string>
+    <string name="me_checked">已检查</string>
+    <string name="me_section_general">物品与设置</string>
+    <plurals name="me_item_count">
+        <item quantity="other">%1$d 件</item>
+    </plurals>
+    <string name="me_language">语言</string>
+    <string name="language_system">跟随系统</string>
+    <string name="me_battery">提醒收不到？</string>
+    <string name="me_battery_text">在系统设置里允许鲜记后台运行</string>
+    <string name="me_section_about">关于</string>
+    <string name="me_about">关于鲜记</string>
+    <string name="me_feedback">意见反馈</string>
+    <string name="me_feedback_text">发邮件告诉我们哪里好用、哪里不好用</string>
+    <string name="me_no_email_app">没有找到邮件 App</string>
+    <string name="feedback_subject">鲜记意见反馈（%1$s）</string>
+    <string name="feedback_body">\n\n——\n版本：%1$s\n机型：%2$s\nAndroid %3$s</string>
+    <string name="me_clear">清空本机数据</string>
+    <string name="me_clear_text">删除物品、照片、提醒和聊天记录</string>
+    <string name="me_clear_title">清空这台手机上的数据？</string>
+    <string name="me_clear_body">物品、照片、提醒记录和家庭群消息会全部删除，不能恢复。提醒设置、语言、称呼和头像会保留。</string>
+    <string name="me_clear_family">你会先退出「%1$s」，家人手机上的数据不受影响。</string>
+    <string name="me_clear_confirm">清空</string>
+    <string name="me_clear_done">已清空本机数据</string>
+
+    <!-- 头像 -->
+    <string name="avatar_change">更换头像</string>
+    <string name="avatar_pick">从相册选一张</string>
+    <string name="avatar_reset">用回默认头像</string>
+    <string name="avatar_load_failed">这张照片打不开，换一张试试</string>
+    <string name="avatar_crop_hint">拖动或双指缩放，把要显示的部分放进圆圈里</string>
+    <string name="avatar_use">使用</string>
+
+    <!-- 关于 -->
+    <string name="about_version">版本 %1$s</string>
+    <string name="about_tagline">拍一下保质期，快过期时提醒你</string>
+    <string name="about_privacy_title">隐私</string>
+    <string name="about_privacy_local">鲜记没有服务器，也不用注册账号。物品、照片和聊天记录只存在你和家人的手机上。</string>
+    <string name="about_privacy_sync">家人之间在同一个 Wi-Fi 或蓝牙下直接同步，传输的内容经过加密。</string>
+    <string name="about_privacy_scan">拍照识别日期在手机上完成，照片不会上传。</string>
+
+    <!-- 价格与月度汇报 -->
+    <string name="price_label">价格</string>
+    <string name="price_hint">选填</string>
+    <plurals name="price_total">
+        <item quantity="other">这 %d 件一共多少钱</item>
+    </plurals>
+    <string name="price_tip">填了价格，「我的」页会统计全家吃完和扔掉了多少钱。</string>
+    <string name="food_kind_label">营养按</string>
+    <string name="food_kind_auto">%1$s（按名称猜的）</string>
+    <string name="food_kind_unknown">没认出来，点这里选</string>
+    <string name="food_kind_none">不计营养</string>
+    <string name="food_kind_pick_title">按哪种食物算营养</string>
+    <string name="food_kind_pick_auto">按名称自动猜</string>
+    <string name="grams_label">每件净含量</string>
+    <string name="grams_unit">克/毫升</string>
+    <string name="grams_hint">约 %1$d</string>
+    <string name="nutrition_tip">月度汇报按这个估算营养，不填就按常见包装算。</string>
+    <string name="detail_price">价格</string>
+    <string name="money_yuan">¥%1$s</string>
+    <string name="money_title">吃掉和浪费的钱</string>
+    <string name="money_month">本月</string>
+    <string name="money_total">累计</string>
+    <string name="money_used">吃完了</string>
+    <string name="money_tossed">扔掉了</string>
+    <string name="money_note">全家合计，只算填了价格的</string>
+    <string name="money_empty">添加物品时填上价格，这里会统计全家吃完和扔掉了多少钱。</string>
+    <string name="report_section">家庭月报</string>
+    <string name="household_people">按几个人算</string>
+    <plurals name="household_people_value">
+        <item quantity="other">%d 人</item>
+    </plurals>
+    <string name="household_auto">按已加入的成员数</string>
+    <string name="household_manual">手动设置，全家同步</string>
+    <string name="household_dialog_text">月度汇报按这个人数算一个月推荐吃多少。家里有没装鲜记的老人或孩子时，可以改多一点。</string>
+    <string name="household_use_members">按成员数（%1$s）</string>
+    <string name="report_preview">看看本月到目前</string>
+    <string name="report_preview_sub_family">每月 1 号会自动在家庭群里发上个月的汇报</string>
+    <string name="report_preview_sub_single">加入家庭后，每月 1 号会在家庭群里发汇报</string>
+    <string name="report_post">发到家庭群</string>
+    <string name="report_posted">已发到家庭群</string>
+    <string name="report_author">鲜记</string>
+    <string name="report_title_month">%1$s家庭汇报</string>
+    <string name="report_title_partial">%1$s小结（截至 %2$s）</string>
+    <string name="report_scope">全家 %1$s · %2$s</string>
+    <plurals name="report_people">
+        <item quantity="other">%d 人</item>
+    </plurals>
+    <plurals name="report_days">
+        <item quantity="other">%d 天</item>
+    </plurals>
+    <plurals name="report_used">
+        <item quantity="other">吃完了 %1$d 样，共 %2$s</item>
+    </plurals>
+    <string name="report_no_used">这段时间没有吃完的记录</string>
+    <string name="report_nutrition_title">营养：和推荐摄入量比</string>
+    <string name="report_enough">够了</string>
+    <string name="report_short">还差</string>
+    <string name="report_enough_line">够了：%1$s</string>
+    <string name="report_short_line">还差：%1$s</string>
+    <string name="report_no_nutrition">吃完的东西里没有能算营养的</string>
+    <string name="report_unknown_foods">没认出是什么食物、没算营养：%1$s</string>
+    <string name="report_of_need">%1$s / 需要 %2$s</string>
+    <plurals name="report_wasted">
+        <item quantity="other">扔掉了 %1$d 样，浪费 %2$s</item>
+    </plurals>
+    <string name="report_no_waste">没有扔掉东西，一点没浪费</string>
+    <string name="report_wasted_item">%1$s（%2$s）</string>
+    <plurals name="report_wasted_unpriced">
+        <item quantity="other">其中 %d 样没填价格，没算进金额</item>
+    </plurals>
+    <plurals name="report_wasted_more">
+        <item quantity="other">还有 %d 样</item>
+    </plurals>
+    <string name="report_footnote">只算在鲜记里标了「吃完了」的食物，平时没记的饭菜算不进来，所以营养多半会显示不够，仅供参考。营养按《中国食物成分表》常见食物估算，推荐量参考《中国居民膳食营养素参考摄入量（2023）》成人平均值。</string>
+    <string name="nutrient_energy">能量</string>
+    <string name="nutrient_protein">蛋白质</string>
+    <string name="nutrient_fat">脂肪</string>
+    <string name="nutrient_carbs">碳水化合物</string>
+    <string name="nutrient_fiber">膳食纤维</string>
+    <string name="nutrient_calcium">钙</string>
+    <string name="nutrient_iron">铁</string>
+    <string name="nutrient_vitamin_c">维生素 C</string>
+    <string name="amount_kcal">%1$s 千卡</string>
+    <string name="amount_g">%1$s 克</string>
+    <string name="amount_mg">%1$s 毫克</string>
+    <string name="food_group_dairy">奶类</string>
+    <string name="food_group_egg">蛋类</string>
+    <string name="food_group_meat">肉类</string>
+    <string name="food_group_seafood">水产</string>
+    <string name="food_group_grain">主食</string>
+    <string name="food_group_soy">豆制品</string>
+    <string name="food_group_vegetable">蔬菜</string>
+    <string name="food_group_fruit">水果</string>
+    <string name="food_group_snack">零食</string>
+    <string name="food_group_drink">饮料</string>
+    <string name="food_group_oil_sugar">油和糖</string>
+    <string name="food_milk">牛奶</string>
+    <string name="food_yogurt">酸奶</string>
+    <string name="food_cheese">奶酪</string>
+    <string name="food_milk_powder">奶粉</string>
+    <string name="food_egg">鸡蛋</string>
+    <string name="food_pork">瘦猪肉</string>
+    <string name="food_pork_fatty">五花肉</string>
+    <string name="food_beef">牛肉</string>
+    <string name="food_lamb">羊肉</string>
+    <string name="food_chicken">鸡肉</string>
+    <string name="food_duck">鸭肉</string>
+    <string name="food_ham_sausage">火腿肠</string>
+    <string name="food_sausage">香肠腊肉</string>
+    <string name="food_fish">鱼</string>
+    <string name="food_shrimp">虾</string>
+    <string name="food_rice">大米</string>
+    <string name="food_flour">面粉</string>
+    <string name="food_noodles">面条</string>
+    <string name="food_instant_noodles">方便面</string>
+    <string name="food_bread">面包</string>
+    <string name="food_steamed_bun">馒头包子</string>
+    <string name="food_oats">燕麦片</string>
+    <string name="food_dumplings">速冻饺子</string>
+    <string name="food_potato">土豆</string>
+    <string name="food_sweet_potato">红薯</string>
+    <string name="food_tofu">豆腐</string>
+    <string name="food_soy_milk">豆浆</string>
+    <string name="food_soybean">豆子</string>
+    <string name="food_leafy_greens">绿叶菜</string>
+    <string name="food_cabbage">白菜</string>
+    <string name="food_tomato">番茄</string>
+    <string name="food_cucumber">黄瓜</string>
+    <string name="food_carrot">胡萝卜</string>
+    <string name="food_broccoli">西兰花</string>
+    <string name="food_mushroom">菌菇</string>
+    <string name="food_vegetable">其他蔬菜</string>
+    <string name="food_apple">苹果</string>
+    <string name="food_banana">香蕉</string>
+    <string name="food_orange">橙子</string>
+    <string name="food_grape">葡萄</string>
+    <string name="food_pear">梨</string>
+    <string name="food_watermelon">西瓜</string>
+    <string name="food_strawberry">草莓</string>
+    <string name="food_kiwi">猕猴桃</string>
+    <string name="food_fruit">其他水果</string>
+    <string name="food_nuts">坚果</string>
+    <string name="food_biscuit">饼干</string>
+    <string name="food_chips">薯片</string>
+    <string name="food_chocolate">巧克力</string>
+    <string name="food_ice_cream">冰淇淋</string>
+    <string name="food_cake">蛋糕点心</string>
+    <string name="food_juice">果汁</string>
+    <string name="food_soft_drink">含糖饮料</string>
+    <string name="food_water_tea">水、茶、咖啡</string>
+    <string name="food_oil">食用油</string>
+    <string name="food_sugar">糖</string>
+    <string name="food_honey">蜂蜜</string>
+
+    <!-- 吃药提醒 -->
+    <string name="dose_label">吃药提醒</string>
+    <string name="dose_hint">每天到点提醒吃药</string>
+    <string name="dose_times_label">每天吃几次</string>
+    <plurals name="dose_count">
+        <item quantity="other">%d 次</item>
+    </plurals>
+    <string name="dose_clock_label">几点吃（点一下可以改）</string>
+    <string name="dose_pick_time">几点吃</string>
+    <string name="dose_amount_label">每次吃多少</string>
+    <string name="dose_for_label">谁吃这个药</string>
+    <string name="dose_for_tip">只有吃药的人的手机会到点提醒</string>
+    <string name="dose_exact_off">没有「闹钟和提醒」权限，提醒可能会晚一些</string>
+    <string name="dose_exact_fix">去开启</string>
+    <string name="dose_notify_off">通知没有打开，到点不会提醒</string>
+    <plurals name="dose_unit_tablet">
+        <item quantity="other">片</item>
+    </plurals>
+    <plurals name="dose_unit_capsule">
+        <item quantity="other">粒</item>
+    </plurals>
+    <plurals name="dose_unit_sachet">
+        <item quantity="other">袋</item>
+    </plurals>
+    <plurals name="dose_unit_ml">
+        <item quantity="other">毫升</item>
+    </plurals>
+    <plurals name="dose_unit_drop">
+        <item quantity="other">滴</item>
+    </plurals>
+    <plurals name="dose_unit_puff">
+        <item quantity="other">喷</item>
+    </plurals>
+    <string name="dose_amount">%1$s %2$s</string>
+    <plurals name="dose_summary">
+        <item quantity="other">每天 %1$d 次，每次 %2$s</item>
+    </plurals>
+    <string name="dose_notify_title">该吃药了 · %1$s</string>
+    <string name="dose_notify_body">%1$s：每次 %2$s</string>
+    <string name="dose_notify_expired">（这盒药已经过期，记得换新的）</string>
+    <string name="dose_taken">吃过了</string>
+    <string name="channel_dose_name">吃药提醒</string>
+    <string name="channel_dose_description">到了吃药的时间提醒你</string>
+
+    <!-- 「吃完了」点赞 -->
+    <string name="like_action">给%1$s点赞</string>
+    <string name="like_undo">取消给%1$s的赞</string>
+    <string name="likes_mine">看看谁给你点了赞</string>
+    <plurals name="like_count">
+        <item quantity="other">%d 个赞</item>
+    </plurals>
+    <string name="likes_title">谁给你点了赞</string>
+    <string name="likes_none">还没有人点赞，吃完东西不浪费，家人会给你点赞的</string>
+    <string name="notify_liked_one">%1$s 给你点了赞</string>
+    <plurals name="notify_liked_many">
+        <item quantity="other">家人给你点了 %d 个赞</item>
+    </plurals>
+    <string name="notify_liked_body">你%1$s「%2$s」</string>
+
+    <!-- 隐私政策和首次启动同意（政策内容改了要把 PRIVACY_POLICY_VERSION 加一） -->
+    <string name="consent_title">欢迎使用鲜记</string>
+    <string name="consent_body">使用前请阅读《隐私政策》，主要内容如下：\n\n· 鲜记没有账号和服务器，你的物品、照片、聊天和设置只保存在你和家人的手机上，开发者收不到。\n\n· 加入家庭后，这些信息会在同一个 Wi-Fi 或蓝牙范围内加密传给家人的手机。\n\n· 相机、通知、蓝牙等权限只在用到对应功能时申请，拒绝后其他功能照常使用。\n\n· 识别日期用的是 Google ML Kit，在手机上完成，照片不上传；它可能会向 Google 发送使用统计和设备基本信息。\n\n点「同意并继续」表示你已阅读并同意《隐私政策》。</string>
+    <string name="consent_read_policy">阅读完整的《隐私政策》</string>
+    <string name="consent_agree">同意并继续</string>
+    <string name="consent_disagree">不同意并退出</string>
+    <string name="about_privacy_policy">查看《隐私政策》</string>
+    <string name="privacy_policy_title">隐私政策</string>
+    <string name="privacy_policy_updated">更新日期：2026 年 11 月 2 日</string>
+    <string name="privacy_policy_body">鲜记（以下称「本 App」）由个人开发者开发。本政策说明本 App 会处理哪些信息、怎么处理。\n\n一、没有服务器和账号\n本 App 不需要注册登录，也没有自己的服务器。你录入的物品（名称、日期、价格、存放位置、照片）、提醒和吃药设置、家庭群消息、称呼和头像，都只保存在你的手机上，开发者收不到。\n\n二、家人共享\n你主动创建或加入家庭后，上述信息会在同一个 Wi-Fi 或蓝牙范围内，加密后直接传给其他家庭成员的手机，不经过任何服务器。家人能看到全家共享的物品、谁添加和处理的、家庭群消息、称呼和头像。你可以随时退出家庭；已经传给家人的信息保存在家人手机上，需要家人自己删除。\n\n三、权限和用途\n· 相机：拍保质期标签和商品图。不允许也能用相册或手动输入。\n· 照片：通过系统的照片选择器，只读取你选中的那一张。\n· 通知：到期提醒、吃药提醒、家人加入、@你的消息和点赞。\n· 闹钟和提醒：让吃药提醒准时。\n· 开机启动：手机重启后重新安排吃药提醒。\n· 网络和 Wi-Fi 状态：在同一个 Wi-Fi 下找到家人的手机并同步。\n· 蓝牙（附近的设备）：没有 Wi-Fi 时和家人的手机同步。\n· 位置：只在 Android 11 及以下的手机上用蓝牙搜索家人手机时由系统要求，本 App 不读取你的位置。\n以上权限都可以在系统设置里关闭，关闭后对应功能不能使用，其他功能不受影响。\n\n四、第三方 SDK\n本 App 使用 Google ML Kit 文字识别（内置模型），在手机上识别包装上的日期，照片不会上传。按照 Google 的说明，ML Kit 可能会向 Google 发送 API 使用情况和性能统计，以及设备和应用的基本信息（例如设备型号、系统版本、App 包名和版本），用于诊断和改进服务，具体以 Google ML Kit 的条款和数据披露说明为准。本 App 用到的其他开源库只在手机上运行，不收集个人信息。\n\n五、保存和删除\n信息一直保存在你的手机上，直到你删除物品、在「我的 → 清空本机数据」里清空，或卸载本 App。家庭身份（成员编号和家庭密钥）不会随系统备份或换机迁移带走。\n\n六、你的权利\n你可以在本 App 里直接查看、修改、删除自己录入的信息；可以在系统设置里撤回权限；卸载本 App 即撤回全部同意。\n\n七、未成年人\n如果你未满 14 周岁，请在父母或其他监护人的陪同下阅读本政策并使用本 App。\n\n八、政策更新\n本政策更新后，本 App 会再次请你阅读并同意。\n\n九、联系我们\n如有问题，请通过「我的 → 意见反馈」联系开发者。</string>
 </resources>

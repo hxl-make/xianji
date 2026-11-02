@@ -7,18 +7,29 @@ import com.xianji.app.data.FamilyRepository
 import com.xianji.app.data.Item
 import com.xianji.app.data.ItemRepository
 import com.xianji.app.data.Location
+import com.xianji.app.data.MemberDao
+import com.xianji.app.data.ME_PLACEHOLDER
 import com.xianji.app.data.PhotoStore
 import com.xianji.app.data.SettingsRepository
 import com.xianji.app.domain.DateSource
+import com.xianji.app.domain.Dose
+import com.xianji.app.domain.DoseUnit
+import com.xianji.app.domain.FoodKind
+import com.xianji.app.domain.Money
+import com.xianji.app.domain.Nutrition
+import com.xianji.app.domain.ParsedDates
 import com.xianji.app.domain.ScanOutcome
 import com.xianji.app.domain.ShelfLife
 import com.xianji.app.domain.ShelfUnit
+import com.xianji.app.ui.family.AvatarPerson
+import com.xianji.app.ui.family.toAvatarPerson
+import java.time.LocalDate
+import java.time.LocalTime
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import java.time.LocalDate
 
 enum class DateMode { EXPIRY, PRODUCTION }
 
@@ -40,12 +51,38 @@ data class EditState(
     val openedEnabled: Boolean = false,
     val openedDays: Int = 30,
     val photoPath: String? = null,
-    /** 识别结果的说明；为空表示不是从拍照进来的。 */
-    val scanNote: String? = null,
+    /** 识别结果；为空表示不是从拍照进来的。 */
+    val scanResult: ParsedDates? = null,
     val scanFound: Boolean = false,
     val saved: Boolean = false,
+    /** 价格输入框的文字（元），见 [Money.parse]。 */
+    val priceText: String = "",
+    /** 营养按哪种食物算：为空按名称猜，[Nutrition.NONE] 表示不计。 */
+    val food: String? = null,
+    /** 每件净含量输入框的文字（克）。 */
+    val gramsText: String = "",
+    /** 吃药提醒（只有药品显示）。 */
+    val doseEnabled: Boolean = false,
+    val doseTimes: List<LocalTime> = Dose.defaultTimes(3),
+    /** 剂量输入框的文字，见 [Dose.cleanAmount]。 */
+    val doseAmount: String = "1",
+    val doseUnit: DoseUnit = DoseUnit.TABLET,
+    /** 谁吃这个药（成员 id），默认自己。 */
+    val doseFor: String = "",
+    /** 可以选谁吃：自己在前，然后是家人；没加入家庭时只有自己。 */
+    val people: List<AvatarPerson> = emptyList(),
 ) {
     val shelfLife: ShelfLife? get() = shelfAmount.toIntOrNull()?.takeIf { it > 0 }?.let { ShelfLife(it, shelfUnit) }
+
+    /** 营养算得上的类别（食品、饮品）才显示营养种类和净含量。 */
+    val edible: Boolean get() = category == Category.FOOD || category == Category.DRINK
+
+    /** 现在按哪种食物算营养（手选的或按名称猜的）；不计或认不出为空。 */
+    val foodKind: FoodKind? get() = when (food) {
+        null -> Nutrition.guess(name)
+        Nutrition.NONE -> null
+        else -> FoodKind.entries.firstOrNull { it.name == food }
+    }
 
     val computedExpiry: LocalDate? get() = when (dateMode) {
         DateMode.EXPIRY -> expiryDate
@@ -60,6 +97,7 @@ class EditViewModel(
     private val settings: SettingsRepository,
     private val family: FamilyRepository,
     private val photos: PhotoStore,
+    private val members: MemberDao,
     pending: ScanOutcome?,
     itemId: Long?,
 ) : ViewModel() {
@@ -67,7 +105,8 @@ class EditViewModel(
     val state: StateFlow<EditState> = _state.asStateFlow()
 
     private var original: Item? = null
-    private var myName = "我"
+    private var myName = ME_PLACEHOLDER
+    private var myId = ""
     private var remindTouched = false
     private var locationTouched = false
     private var defaults: Map<Category, Int> = Category.entries.associateWith { it.defaultRemindDays }
@@ -80,9 +119,15 @@ class EditViewModel(
         viewModelScope.launch {
             val s = settings.current()
             defaults = s.remindDays
-            myName = family.current().displayName
+            val me = family.current()
+            myName = me.displayName
+            myId = me.myId
+            val people = buildList {
+                add(AvatarPerson(me.displayName, me.myId, true, me.myAvatar))
+                if (me.family != null) members.all().filter { it.id != me.myId }.forEach { add(it.toAvatarPerson(me.myId)) }
+            }
             val existing = itemId?.let { items.get(it) }
-            _state.value = if (existing != null) {
+            val loaded = if (existing != null) {
                 original = existing
                 remindTouched = true
                 locationTouched = true
@@ -91,6 +136,7 @@ class EditViewModel(
                 val base = EditState(loaded = true, remindDays = defaults.getValue(Category.FOOD), remindDefault = defaults.getValue(Category.FOOD), timeLabel = s.timeLabel)
                 if (pending != null) base.withScan(pending) else base
             }
+            _state.value = loaded.copy(people = people, doseFor = loaded.doseFor.ifEmpty { me.myId })
         }
     }
 
@@ -125,6 +171,21 @@ class EditViewModel(
 
     fun setOpenedEnabled(value: Boolean) = _state.update { it.copy(openedEnabled = value) }
     fun setOpenedDays(value: Int) = _state.update { it.copy(openedDays = value) }
+    fun setPrice(value: String) = _state.update { it.copy(priceText = Money.cleanInput(value)) }
+    fun setFood(value: String?) = _state.update { it.copy(food = value) }
+    fun setGrams(value: String) = _state.update { it.copy(gramsText = value.filter(Char::isDigit).take(5)) }
+
+    fun setDoseEnabled(value: Boolean) = _state.update { it.copy(doseEnabled = value) }
+    fun setDoseCount(count: Int) = _state.update { it.copy(doseTimes = Dose.resize(it.doseTimes, count)) }
+    fun setDoseAmount(value: String) = _state.update { it.copy(doseAmount = Dose.cleanAmount(value)) }
+    fun setDoseUnit(value: DoseUnit) = _state.update { it.copy(doseUnit = value) }
+    fun setDoseFor(memberId: String) = _state.update { it.copy(doseFor = memberId) }
+
+    /** 改了第 [index] 个时间；和别的时间重了就合成一个。 */
+    fun setDoseTime(index: Int, time: LocalTime) = _state.update { s ->
+        val times = s.doseTimes.toMutableList().also { if (index in it.indices) it[index] = time }
+        s.copy(doseTimes = times.distinct().sorted())
+    }
 
     fun setPhoto(path: String) {
         newPhotos += path
@@ -139,6 +200,7 @@ class EditViewModel(
             val base = original
             val opened = if (s.openedEnabled) s.openedDays else null
             val unchanged = base != null && base.expiryDate == expiry && base.remindDays == s.remindDays && base.openedShelfDays == opened
+            val dose = s.category == Category.MEDICINE && s.doseEnabled && s.doseTimes.isNotEmpty()
             val item = Item(
                 id = base?.id ?: 0,
                 uid = base?.uid ?: "",
@@ -159,6 +221,14 @@ class EditViewModel(
                 handledAt = base?.handledAt,
                 handledBy = base?.handledBy,
                 notifiedStage = if (unchanged) base!!.notifiedStage else 0,
+                priceCents = Money.parse(s.priceText),
+                food = s.food,
+                grams = s.gramsText.toIntOrNull()?.takeIf { it > 0 },
+                doseTimes = if (dose) Dose.formatTimes(s.doseTimes) else null,
+                doseAmount = if (dose) s.doseAmount.trimEnd('.').ifEmpty { "1" } else null,
+                doseUnit = if (dose) s.doseUnit.name else null,
+                doseFor = if (dose) s.doseFor.ifEmpty { myId } else null,
+                handledById = base?.handledById,
             )
             items.save(item)
             base?.photoPath?.takeIf { it != s.photoPath }?.let(photos::delete)
@@ -174,7 +244,7 @@ class EditViewModel(
 
     private fun EditState.withScan(scan: ScanOutcome): EditState {
         val p = scan.parsed
-        val withPhoto = copy(photoPath = scan.photoPath, scanFound = p?.hasAnything == true, scanNote = p?.explanation ?: "没有识别到日期")
+        val withPhoto = copy(photoPath = scan.photoPath, scanFound = p?.hasAnything == true, scanResult = p ?: ParsedDates())
         if (p == null) return withPhoto
         val fromProduction = p.source == DateSource.COMPUTED || p.source == DateSource.PRODUCTION_ONLY
         return withPhoto.copy(
@@ -209,6 +279,14 @@ class EditViewModel(
             openedEnabled = openedShelfDays != null,
             openedDays = openedShelfDays ?: 30,
             photoPath = photoPath,
+            priceText = Money.inputText(priceCents),
+            food = food,
+            gramsText = grams?.toString() ?: "",
+            doseEnabled = Dose.parseTimes(doseTimes).isNotEmpty(),
+            doseTimes = Dose.parseTimes(doseTimes).ifEmpty { Dose.defaultTimes(3) },
+            doseAmount = doseAmount ?: "1",
+            doseUnit = DoseUnit.of(doseUnit),
+            doseFor = doseFor ?: "",
         )
     }
 }

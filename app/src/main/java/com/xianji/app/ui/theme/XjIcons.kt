@@ -44,12 +44,16 @@ object XjIcons {
     val Shake = stroke("M9 5h6a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H9a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1zM2 8l2 2-2 2 2 2-2 2M22 8l-2 2 2 2-2 2 2 2")
     val Chat = stroke("M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z")
     val Send = stroke("M22 2 11 13M22 2l-7 20-4-9-9-4z")
+    val Globe = stroke(circle(12f, 12f, 10f), "M2 12h20M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z")
+    val Mail = stroke("M4 4h16a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2zM22 6l-10 7L2 6")
     val At = stroke(circle(12f, 12f, 4f), "M16 8v5a3 3 0 0 0 6 0v-1a10 10 0 1 0-3.92 7.94")
 
     val Food = stroke("M4 2v7a3 3 0 0 0 6 0V2M7 2v20M17 2c-2 2-3 5-3 8h6c0-3-1-6-3-8zM17 10v12")
     val Drink = stroke("M8 2h8v3l2 3v13a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V8l2-3zM6 8h12")
     val Pill = stroke("M10.5 20.5l10-10a4.95 4.95 0 1 0-7-7l-10 10a4.95 4.95 0 1 0 7 7zM8.5 8.5l7 7")
     val Jar = stroke("M5 10h14v9a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2zM4 6h16v4H4zM8 15h8")
+    val Heart = stroke(HEART)
+    val HeartFilled = fill(HEART)
 }
 
 val Category.icon: ImageVector
@@ -60,6 +64,8 @@ val Category.icon: ImageVector
         Category.COSMETIC -> XjIcons.Jar
         Category.OTHER -> XjIcons.Box
     }
+
+private const val HEART = "M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7z"
 
 private fun circle(cx: Float, cy: Float, r: Float) = "M${cx - r} ${cy}a$r $r 0 1 0 ${2 * r} 0a$r $r 0 1 0 ${-2 * r} 0"
 

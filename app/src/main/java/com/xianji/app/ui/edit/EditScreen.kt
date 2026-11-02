@@ -40,6 +40,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -50,6 +52,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.xianji.app.R
 import com.xianji.app.data.Category
 import com.xianji.app.data.Location
 import com.xianji.app.domain.Fmt
@@ -70,8 +73,11 @@ import com.xianji.app.ui.components.StatusPill
 import com.xianji.app.ui.components.XCard
 import com.xianji.app.ui.components.XDivider
 import com.xianji.app.ui.components.XSwitch
+import com.xianji.app.ui.explanation
+import com.xianji.app.ui.res
 import com.xianji.app.ui.theme.Xj
 import com.xianji.app.ui.theme.XjIcons
+import com.xianji.app.ui.unitName
 import java.time.LocalDate
 import java.time.ZoneOffset
 import java.time.temporal.ChronoUnit
@@ -82,7 +88,7 @@ private val OPENED_OPTIONS = listOf(7, 14, 30, 90, 180)
 
 @Composable
 fun EditScreen(itemId: Long?, photoResult: String?, onPhotoConsumed: () -> Unit, onBack: () -> Unit, onTakePhoto: () -> Unit) {
-    val vm = appViewModel { c, _ -> EditViewModel(c.items, c.settings, c.family, c.photos, c.pendingScan.also { c.pendingScan = null }, itemId) }
+    val vm = appViewModel { c, _ -> EditViewModel(c.items, c.settings, c.family, c.photos, c.members, c.pendingScan.also { c.pendingScan = null }, itemId) }
     val s by vm.state.collectAsStateWithLifecycle()
     var picking by remember { mutableStateOf<DateField?>(null) }
 
@@ -95,7 +101,7 @@ fun EditScreen(itemId: Long?, photoResult: String?, onPhotoConsumed: () -> Unit,
     LaunchedEffect(s.saved) { if (s.saved) onBack() }
 
     Column(Modifier.fillMaxSize().background(Xj.colors.ground).imePadding()) {
-        BackHeader(if (s.isNew) "确认信息" else "编辑物品", onBack)
+        BackHeader(stringResource(if (s.isNew) R.string.edit_title_new else R.string.edit_title_edit), onBack)
         Column(
             Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(12.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -103,11 +109,13 @@ fun EditScreen(itemId: Long?, photoResult: String?, onPhotoConsumed: () -> Unit,
             if (s.loaded) {
                 DateCard(s, vm) { picking = it }
                 InfoCard(s, vm, onTakePhoto)
+                if (s.category == Category.MEDICINE) DoseCard(s, vm)
+                PriceCard(s, vm)
                 RemindCard(s, vm)
             }
         }
         BottomActionBar {
-            PrimaryButton("保存", vm::save, Modifier.weight(1f), enabled = s.canSave)
+            PrimaryButton(stringResource(R.string.save), vm::save, Modifier.weight(1f), enabled = s.canSave)
         }
     }
 
@@ -125,18 +133,19 @@ private fun DateCard(s: EditState, vm: EditViewModel, onPick: (DateField) -> Uni
     val c = Xj.colors
     val today = LocalDate.now()
     XCard {
-        if (s.scanNote != null) {
+        val scan = s.scanResult
+        if (scan != null) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 Icon(XjIcons.Scan, null, Modifier.size(16.dp), tint = if (s.scanFound) c.textMuted else c.soonFg)
                 Text(
-                    if (s.scanFound) "从照片识别到 · ${s.scanNote}" else "没有识别到日期，请手动填写",
+                    if (s.scanFound) stringResource(R.string.edit_scan_found, scan.explanation(res())) else stringResource(R.string.edit_scan_none),
                     fontSize = 13.sp,
                     color = if (s.scanFound) c.textMuted else c.soonFg,
                 )
             }
         }
         Segmented(
-            options = listOf("到期日", "生产日期 + 保质期"),
+            options = listOf(stringResource(R.string.detail_expiry_date), stringResource(R.string.edit_mode_production)),
             selected = s.dateMode.ordinal,
             onSelect = { vm.setDateMode(DateMode.entries[it]) },
         )
@@ -152,7 +161,7 @@ private fun DateCard(s: EditState, vm: EditViewModel, onPick: (DateField) -> Uni
                     ) {
                         Icon(XjIcons.Calendar, null, Modifier.size(20.dp), tint = c.link)
                         Spacer(Modifier.width(8.dp))
-                        Text("选择到期日", color = c.link, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                        Text(stringResource(R.string.edit_pick_expiry), color = c.link, fontSize = 16.sp, fontWeight = FontWeight.Bold)
                     }
                 } else {
                     ResultBox(expiry, today, s.remindDays, caption = null) { onPick(DateField.EXPIRY) }
@@ -160,17 +169,17 @@ private fun DateCard(s: EditState, vm: EditViewModel, onPick: (DateField) -> Uni
             }
             DateMode.PRODUCTION -> {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    FieldLabel("生产日期")
+                    FieldLabel(stringResource(R.string.production_date))
                     DateButton(s.productionDate) { onPick(DateField.PRODUCTION) }
                 }
                 Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    FieldLabel("保质期")
+                    FieldLabel(stringResource(R.string.shelf_life))
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        NumberField(s.shelfAmount, vm::setShelfAmount, "保质期数字")
-                        ShelfUnit.entries.forEach { unit -> SelectChip(unit.label, s.shelfUnit == unit, { vm.setShelfUnit(unit) }) }
+                        NumberField(s.shelfAmount, vm::setShelfAmount, stringResource(R.string.edit_shelf_amount))
+                        ShelfUnit.entries.forEach { unit -> SelectChip(unit.unitName(res()), s.shelfUnit == unit, { vm.setShelfUnit(unit) }) }
                     }
                 }
-                s.computedExpiry?.let { ResultBox(it, today, s.remindDays, caption = "按生产日期 + 保质期自动推算", onChange = null) }
+                s.computedExpiry?.let { ResultBox(it, today, s.remindDays, caption = stringResource(R.string.edit_computed_caption), onChange = null) }
             }
         }
     }
@@ -202,15 +211,15 @@ private fun ResultBox(expiry: LocalDate, today: LocalDate, remindDays: Int, capt
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text("到期日", fontSize = 13.sp, fontWeight = FontWeight.Medium, color = c.link)
-            Text(Fmt.date(expiry), fontSize = 22.sp, fontWeight = FontWeight.Bold, color = c.text)
+            Text(stringResource(R.string.detail_expiry_date), fontSize = 13.sp, fontWeight = FontWeight.Medium, color = c.link)
+            Text(Fmt.date(res(), expiry), fontSize = 22.sp, fontWeight = FontWeight.Bold, color = c.text)
             if (caption != null) Text(caption, fontSize = 12.sp, color = c.textSoft)
         }
         Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            StatusPill(daysBadge(left), freshnessOf(left, remindDays))
+            StatusPill(daysBadge(res(), left), freshnessOf(left, remindDays))
             if (onChange != null) {
                 Text(
-                    "修改日期",
+                    stringResource(R.string.edit_change_date),
                     Modifier.clickable(role = Role.Button, onClick = onChange).padding(horizontal = 4.dp, vertical = 12.dp),
                     color = c.link,
                     fontSize = 14.sp,
@@ -231,7 +240,7 @@ private fun DateButton(date: LocalDate?, onClick: () -> Unit) {
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Icon(XjIcons.Calendar, null, Modifier.size(18.dp), tint = c.textMuted)
-        Text(date?.let(Fmt::date) ?: "选择日期", fontSize = 16.sp, color = if (date == null) c.textMuted else c.text)
+        Text(date?.let { Fmt.date(res(), it) } ?: stringResource(R.string.edit_pick_date), fontSize = 16.sp, color = if (date == null) c.textMuted else c.text)
     }
 }
 
@@ -249,7 +258,7 @@ private fun NumberField(value: String, onChange: (String) -> Unit, description: 
             .semantics { contentDescription = description },
         decorationBox = { inner ->
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                if (value.isEmpty()) Text("数字", color = c.textMuted, fontSize = 16.sp)
+                if (value.isEmpty()) Text(stringResource(R.string.edit_number_hint), color = c.textMuted, fontSize = 16.sp)
                 inner()
             }
         },
@@ -264,7 +273,8 @@ private fun InfoCard(s: EditState, vm: EditViewModel, onTakePhoto: () -> Unit) {
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.Bottom) {
             PhotoSlot(s.photoPath, s.category, onTakePhoto)
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                FieldLabel("名称")
+                val nameLabel = stringResource(R.string.edit_name)
+                FieldLabel(nameLabel)
                 BasicTextField(
                     value = s.name,
                     onValueChange = vm::setName,
@@ -272,10 +282,10 @@ private fun InfoCard(s: EditState, vm: EditViewModel, onTakePhoto: () -> Unit) {
                     textStyle = TextStyle(fontSize = 16.sp, color = c.text),
                     cursorBrush = SolidColor(c.primary),
                     modifier = Modifier.fillMaxWidth().height(44.dp).clip(RoundedCornerShape(10.dp)).background(c.field)
-                        .semantics { contentDescription = "名称" },
+                        .semantics { contentDescription = nameLabel },
                     decorationBox = { inner ->
                         Box(Modifier.fillMaxSize().padding(horizontal = 12.dp), contentAlignment = Alignment.CenterStart) {
-                            if (s.name.isEmpty()) Text("比如：牛奶、面包", color = c.textMuted, fontSize = 16.sp)
+                            if (s.name.isEmpty()) Text(stringResource(R.string.edit_name_hint), color = c.textMuted, fontSize = 16.sp)
                             inner()
                         }
                     },
@@ -283,22 +293,22 @@ private fun InfoCard(s: EditState, vm: EditViewModel, onTakePhoto: () -> Unit) {
             }
         }
         Column {
-            FieldLabel("分类")
+            FieldLabel(stringResource(R.string.edit_category))
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                Category.entries.forEach { cat -> SelectChip(cat.label, s.category == cat, { vm.setCategory(cat) }) }
+                Category.entries.forEach { cat -> SelectChip(stringResource(cat.label), s.category == cat, { vm.setCategory(cat) }) }
             }
         }
         Column {
-            FieldLabel("放在哪")
+            FieldLabel(stringResource(R.string.edit_location))
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                Location.entries.forEach { loc -> SelectChip(loc.label, s.location == loc, { vm.setLocation(loc) }) }
+                Location.entries.forEach { loc -> SelectChip(stringResource(loc.label), s.location == loc, { vm.setLocation(loc) }) }
             }
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
-            FieldLabel("数量", Modifier.weight(1f))
-            CircleIconButton(XjIcons.Minus, "减少", { vm.changeQuantity(-1) }, background = c.field, enabled = s.quantity > 1)
+            FieldLabel(stringResource(R.string.edit_quantity), Modifier.weight(1f))
+            CircleIconButton(XjIcons.Minus, stringResource(R.string.edit_decrease), { vm.changeQuantity(-1) }, background = c.field, enabled = s.quantity > 1)
             Text("${s.quantity}", Modifier.width(44.dp), fontSize = 17.sp, fontWeight = FontWeight.Bold, color = c.text, textAlign = TextAlign.Center)
-            CircleIconButton(XjIcons.Plus, "增加", { vm.changeQuantity(1) }, background = c.field)
+            CircleIconButton(XjIcons.Plus, stringResource(R.string.edit_increase), { vm.changeQuantity(1) }, background = c.field)
         }
     }
 }
@@ -306,14 +316,15 @@ private fun InfoCard(s: EditState, vm: EditViewModel, onTakePhoto: () -> Unit) {
 @Composable
 private fun PhotoSlot(photoPath: String?, category: Category, onTakePhoto: () -> Unit) {
     val c = Xj.colors
+    val description = stringResource(if (photoPath == null) R.string.edit_take_photo else R.string.edit_replace_photo_description)
     Box(
         Modifier.size(72.dp).clip(RoundedCornerShape(12.dp)).clickable(role = Role.Button, onClick = onTakePhoto)
-            .semantics { contentDescription = if (photoPath == null) "拍商品图" else "换一张商品图" },
+            .semantics { contentDescription = description },
     ) {
         if (photoPath != null) {
             ItemThumb(photoPath, category, 72.dp)
             Text(
-                "换图",
+                stringResource(R.string.edit_replace_photo),
                 Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(c.toastBg.copy(alpha = 0.6f)).padding(vertical = 2.dp),
                 color = c.toastFg,
                 fontSize = 11.sp,
@@ -326,7 +337,7 @@ private fun PhotoSlot(photoPath: String?, category: Category, onTakePhoto: () ->
                 verticalArrangement = Arrangement.Center,
             ) {
                 Icon(XjIcons.Camera, null, Modifier.size(22.dp), tint = c.accent)
-                Text("拍商品图", fontSize = 11.sp, color = c.textMuted)
+                Text(stringResource(R.string.edit_take_photo), fontSize = 11.sp, color = c.textMuted)
             }
         }
     }
@@ -338,31 +349,37 @@ private fun RemindCard(s: EditState, vm: EditViewModel) {
     val c = Xj.colors
     XCard(spacing = 10.dp) {
         Column {
-            FieldLabel("提前多久提醒")
+            FieldLabel(stringResource(R.string.edit_remind_label))
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 (REMIND_OPTIONS + s.remindDays).distinct().sorted().forEach { d ->
-                    SelectChip(remindLabel(d), s.remindDays == d, { vm.setRemind(d) })
+                    SelectChip(remindLabel(res(), d), s.remindDays == d, { vm.setRemind(d) })
                 }
             }
-            val prefix = if (s.remindDays == s.remindDefault) "${s.category.label}默认" else "已改为"
-            val what = if (s.remindDays == 0) "到期当天提醒" else "提前 ${s.remindDays} 天提醒"
-            Text("$prefix$what，每天 ${s.timeLabel}", fontSize = 13.sp, color = c.textMuted)
+            val category = stringResource(s.category.label)
+            val summary = when {
+                s.remindDays != s.remindDefault && s.remindDays == 0 -> stringResource(R.string.edit_remind_custom_same_day, s.timeLabel)
+                s.remindDays != s.remindDefault -> pluralStringResource(R.plurals.edit_remind_custom_days, s.remindDays, s.remindDays, s.timeLabel)
+                s.remindDays == 0 -> stringResource(R.string.edit_remind_default_same_day, category, s.timeLabel)
+                else -> pluralStringResource(R.plurals.edit_remind_default_days, s.remindDays, category, s.remindDays, s.timeLabel)
+            }
+            Text(summary, fontSize = 13.sp, color = c.textMuted)
         }
         XDivider()
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                FieldLabel("开封后另算保质期")
-                Text("酱料、牛奶、化妆品开封后会变短", fontSize = 13.sp, color = c.textMuted)
+                FieldLabel(stringResource(R.string.edit_opened_label))
+                Text(stringResource(R.string.edit_opened_hint), fontSize = 13.sp, color = c.textMuted)
             }
-            XSwitch(s.openedEnabled, vm::setOpenedEnabled, Modifier.semantics { contentDescription = "开封后另算保质期" })
+            val openedLabel = stringResource(R.string.edit_opened_label)
+            XSwitch(s.openedEnabled, vm::setOpenedEnabled, Modifier.semantics { contentDescription = openedLabel })
         }
         if (s.openedEnabled) {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 (OPENED_OPTIONS + s.openedDays).distinct().sorted().forEach { d ->
-                    SelectChip("$d 天内用完", s.openedDays == d, { vm.setOpenedDays(d) })
+                    SelectChip(pluralStringResource(R.plurals.edit_use_within, d, d), s.openedDays == d, { vm.setOpenedDays(d) })
                 }
             }
-            Text("开封那天在详情页点「我开封了」，到期日会自动提前", fontSize = 13.sp, color = c.textMuted)
+            Text(stringResource(R.string.edit_opened_tip), fontSize = 13.sp, color = c.textMuted)
         }
     }
 }
@@ -378,9 +395,9 @@ private fun DatePickDialog(initial: LocalDate?, onDismiss: () -> Unit, onPick: (
             TextButton(onClick = {
                 state.selectedDateMillis?.let { onPick(java.time.Instant.ofEpochMilli(it).atZone(ZoneOffset.UTC).toLocalDate()) }
                 onDismiss()
-            }) { Text("确定") }
+            }) { Text(stringResource(R.string.ok)) }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("取消") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
     ) {
         DatePicker(state = state)
     }

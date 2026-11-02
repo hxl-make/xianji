@@ -33,11 +33,10 @@ class ExpiryTest {
         assertEquals(3, reminderStage(-1, 3, true))
     }
 
-    @Test fun badges() {
-        assertEquals("过期 2 天", daysBadge(-2))
-        assertEquals("今天到期", daysBadge(0))
-        assertEquals("明天到期", daysBadge(1))
-        assertEquals("还剩 5 天", daysBadge(5))
+    // 「还剩几天」的文字在字符串资源里，中英文是否齐全见 StringResourcesTest
+    @Test fun freshness() {
+        assertEquals(Freshness.EXPIRED, freshnessOf(-1, 3))
+        assertEquals(Freshness.SOON, freshnessOf(0, 3))
         assertEquals(Freshness.SOON, freshnessOf(3, 3))
         assertEquals(Freshness.FRESH, freshnessOf(4, 3))
     }

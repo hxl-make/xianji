@@ -1,0 +1,698 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Xianji</string>
+
+    <!-- 通用 -->
+    <string name="back">Back</string>
+    <string name="ok">OK</string>
+    <string name="cancel">Cancel</string>
+    <string name="done">Done</string>
+    <string name="save">Save</string>
+    <string name="delete">Delete</string>
+    <string name="me">Me</string>
+
+    <!-- 日期格式（java.time 的格式写法） -->
+    <string name="pattern_date">MMM d, y</string>
+    <string name="pattern_short_date">MMM d</string>
+    <string name="stamp_today">Today %1$s</string>
+    <string name="stamp_yesterday">Yesterday %1$s</string>
+    <string name="stamp_other">%1$s, %2$s</string>
+
+    <!-- 分类、位置 -->
+    <string name="category_food">Food</string>
+    <string name="category_drink">Drinks</string>
+    <string name="category_medicine">Medicine</string>
+    <string name="category_cosmetic">Cosmetics</string>
+    <string name="category_other">Other</string>
+    <string name="location_fridge">Fridge</string>
+    <string name="location_freezer">Freezer</string>
+    <string name="location_pantry">Pantry</string>
+    <string name="location_medicine_box">Medicine box</string>
+    <string name="location_vanity">Vanity</string>
+    <string name="action_finished_eating">Ate it</string>
+    <string name="action_used_up">Used it up</string>
+
+    <!-- 还剩几天 -->
+    <plurals name="badge_overdue">
+        <item quantity="one">%1$d day overdue</item>
+        <item quantity="other">%1$d days overdue</item>
+    </plurals>
+    <string name="badge_due_today">Expires today</string>
+    <string name="badge_due_tomorrow">Expires tomorrow</string>
+    <plurals name="badge_days_left">
+        <item quantity="one">%1$d day left</item>
+        <item quantity="other">%1$d days left</item>
+    </plurals>
+    <string name="phrase_expired">has expired</string>
+    <string name="phrase_due_today">expires today</string>
+    <string name="phrase_due_tomorrow">expires tomorrow</string>
+    <plurals name="phrase_days_left">
+        <item quantity="one">expires in %1$d day</item>
+        <item quantity="other">expires in %1$d days</item>
+    </plurals>
+    <string name="remind_same_day">Same day</string>
+    <plurals name="remind_days">
+        <item quantity="one">%1$d day</item>
+        <item quantity="other">%1$d days</item>
+    </plurals>
+
+    <!-- 通知、提醒记录 -->
+    <string name="channel_name">Expiry reminders</string>
+    <string name="channel_description">Lets you know when something is about to expire</string>
+    <string name="pattern_month">MMMM</string>
+    <string name="month_summary">%1$s recap</string>
+    <string name="reminder_one_title">%1$s %2$s</string>
+    <plurals name="reminder_expired_title">
+        <item quantity="one">%1$d item has expired</item>
+        <item quantity="other">%1$d items have expired</item>
+    </plurals>
+    <plurals name="reminder_soon_title">
+        <item quantity="one">%1$d item expiring soon</item>
+        <item quantity="other">%1$d items expiring soon</item>
+    </plurals>
+    <plurals name="reminder_mixed_title">
+        <item quantity="one">%1$d item needs attention</item>
+        <item quantity="other">%1$d items need attention</item>
+    </plurals>
+    <string name="reminder_one_body_expired">%1$s · time to check on it</string>
+    <string name="reminder_one_body">%1$s · expires %2$s</string>
+    <string name="list_separator">", "</string>
+    <string name="colon_separator">": "</string>
+    <string name="reminder_list_item">%1$s %2$s</string>
+    <string name="reminder_summary_body">Used in time: %1$d · Wasted: %2$d</string>
+    <string name="reminder_joined_title">%1$s joined %2$s</string>
+    <plurals name="reminder_joined_body">
+        <item quantity="one">There is now %1$d member. Expiry reminders go to everyone.</item>
+        <item quantity="other">There are now %1$d members. Expiry reminders go to everyone.</item>
+    </plurals>
+    <string name="notify_mentioned_one">%1$s mentioned you in %2$s</string>
+    <plurals name="notify_mentioned_many">
+        <item quantity="one">You were mentioned in %1$d message</item>
+        <item quantity="other">You were mentioned in %1$d messages</item>
+    </plurals>
+    <string name="notify_message_line">%1$s: %2$s</string>
+    <string name="join_request_title">%1$s wants to join %2$s</string>
+    <string name="notify_join_request_body">Open Xianji and tap Allow</string>
+
+    <!-- 保质期、识别说明 -->
+    <plurals name="shelf_days">
+        <item quantity="one">%1$d day</item>
+        <item quantity="other">%1$d days</item>
+    </plurals>
+    <plurals name="shelf_months">
+        <item quantity="one">%1$d month</item>
+        <item quantity="other">%1$d months</item>
+    </plurals>
+    <plurals name="shelf_years">
+        <item quantity="one">%1$d year</item>
+        <item quantity="other">%1$d years</item>
+    </plurals>
+    <string name="shelf_unit_day">Days</string>
+    <string name="shelf_unit_month">Months</string>
+    <string name="shelf_unit_year">Years</string>
+    <string name="source_labeled">Expiry date printed on the pack</string>
+    <string name="source_computed">Production date + %1$s shelf life</string>
+    <string name="source_guessed">Guessed from the dates on the pack. Please double-check.</string>
+    <string name="source_production_only">Found a production date. Please add the shelf life.</string>
+    <string name="source_none">No date found</string>
+
+    <!-- 底部导航、公共组件 -->
+    <string name="tab_home">Home</string>
+    <string name="tab_alerts">Alerts</string>
+    <string name="tab_family">Family</string>
+    <string name="tab_me">Me</string>
+    <string name="scan_add">Scan to add</string>
+    <plurals name="unread_count">
+        <item quantity="one">%1$d unread</item>
+        <item quantity="other">%1$d unread</item>
+    </plurals>
+    <string name="join_request_text">They shook their phone nearby. If you allow it, they\'ll see your household items and the family chat.</string>
+    <string name="join_request_allow">Allow</string>
+    <string name="join_request_decline">Decline</string>
+
+    <!-- 首页 -->
+    <string name="search">Search</string>
+    <string name="undo">Undo</string>
+    <string name="filter_all">All</string>
+    <string name="label_with_unread">%1$s, %2$s</string>
+    <string name="action_tossed">Tossed it</string>
+    <string name="marked_finished_eating">Marked %1$s as eaten</string>
+    <string name="marked_used_up">Marked %1$s as used up</string>
+    <string name="marked_tossed">Marked %1$s as tossed</string>
+    <string name="item_opened">Opened</string>
+    <string name="item_expires_on">Expires %1$s</string>
+    <string name="home_empty_title">Nothing here yet</string>
+    <string name="home_empty_text">Snap the expiry date on a package and we\'ll remind you before it goes off.</string>
+    <string name="home_needs_attention">Needs attention</string>
+    <string name="home_fresh">Fresh</string>
+    <string name="home_no_match_title">No matching items</string>
+    <string name="home_no_match_text">Try another place or search term.</string>
+    <string name="home_search_hint">Search items</string>
+    <string name="home_stat_expired">Expired</string>
+    <string name="home_stat_soon">Expiring soon</string>
+    <string name="home_stat_total">All items</string>
+
+    <!-- 提醒页 -->
+    <string name="alerts_today">Today</string>
+    <string name="alerts_earlier">Earlier</string>
+    <string name="alerts_mark_all_read">Mark all read</string>
+    <string name="alerts_settings">Reminder settings</string>
+    <string name="alerts_unread">Unread</string>
+    <string name="alerts_unread_count">Unread %1$d</string>
+    <string name="alerts_no_unread">No unread alerts</string>
+    <string name="alerts_empty_title">No alerts yet</string>
+    <string name="alerts_empty_text">Items that are about to expire are bundled into one alert at the same time each day.</string>
+
+    <!-- 已处理的物品 -->
+    <string name="state_eaten">Eaten</string>
+    <string name="state_used_up">Used up</string>
+    <string name="state_tossed">Tossed</string>
+    <string name="history_handled_by">%2$s by %1$s</string>
+    <string name="history_handled_by_me">%1$s by you</string>
+    <string name="history_title">Finished items</string>
+    <string name="history_empty_title">Nothing finished yet</string>
+    <string name="history_empty_text">Items you mark as eaten, used up or tossed on the Home screen show up here.</string>
+    <string name="history_restore">Restore</string>
+
+    <!-- 物品详情 -->
+    <string name="edit">Edit</string>
+    <string name="more">More</string>
+    <string name="production_date">Production date</string>
+    <string name="shelf_life">Shelf life</string>
+    <string name="remind_on_the_day">On the expiry date</string>
+    <string name="remind_before">%1$s before</string>
+    <string name="detail_delete_title">Delete “%1$s”?</string>
+    <string name="detail_delete_text">Deleted items don\'t show up in your finished items. If you ate it or tossed it, use the buttons below instead.</string>
+    <string name="detail_quantity">Qty %1$d</string>
+    <plurals name="detail_days_left">
+        <item quantity="one">%1$d day left</item>
+        <item quantity="other">%1$d days left</item>
+    </plurals>
+    <plurals name="detail_days_overdue">
+        <item quantity="one">%1$d day overdue</item>
+        <item quantity="other">%1$d days overdue</item>
+    </plurals>
+    <string name="detail_progress">%1$d%% of shelf life used</string>
+    <string name="detail_made_on">Made %1$s</string>
+    <string name="detail_added_on">Added %1$s</string>
+    <string name="detail_expiry_date">Expiry date</string>
+    <string name="detail_moved_up_by_opening">Moved up because it has been opened</string>
+    <plurals name="detail_use_within">
+        <item quantity="one">Use within %1$d day of opening</item>
+        <item quantity="other">Use within %1$d days of opening</item>
+    </plurals>
+    <string name="detail_not_opened">Not opened yet</string>
+    <string name="detail_i_opened_it">I opened it</string>
+    <plurals name="detail_opened_value">
+        <item quantity="one">%1$s · use within %2$d day</item>
+        <item quantity="other">%1$s · use within %2$d days</item>
+    </plurals>
+    <string name="detail_reminder">Reminder</string>
+    <string name="detail_added_by">Added by</string>
+
+    <!-- 添加 / 编辑物品 -->
+    <string name="edit_title_new">Check the details</string>
+    <string name="edit_title_edit">Edit item</string>
+    <string name="edit_scan_found">From the photo · %1$s</string>
+    <string name="edit_scan_none">Couldn\'t find a date. Please enter it yourself.</string>
+    <string name="edit_mode_production">Made on + shelf life</string>
+    <string name="edit_pick_expiry">Choose expiry date</string>
+    <string name="edit_shelf_amount">Shelf life amount</string>
+    <string name="edit_computed_caption">Worked out from the production date and shelf life</string>
+    <string name="edit_change_date">Change</string>
+    <string name="edit_pick_date">Choose a date</string>
+    <string name="edit_number_hint">Number</string>
+    <string name="edit_name">Name</string>
+    <string name="edit_name_hint">e.g. milk, bread</string>
+    <string name="edit_category">Category</string>
+    <string name="edit_location">Where is it kept?</string>
+    <string name="edit_quantity">Quantity</string>
+    <string name="edit_decrease">Decrease</string>
+    <string name="edit_increase">Increase</string>
+    <string name="edit_take_photo">Add photo</string>
+    <string name="edit_replace_photo">Change</string>
+    <string name="edit_replace_photo_description">Change the item photo</string>
+    <string name="edit_remind_label">Remind me</string>
+    <plurals name="edit_remind_default_days">
+        <item quantity="one">Default for %1$s: %2$d day before, at %3$s</item>
+        <item quantity="other">Default for %1$s: %2$d days before, at %3$s</item>
+    </plurals>
+    <string name="edit_remind_default_same_day">Default for %1$s: on the expiry date, at %2$s</string>
+    <plurals name="edit_remind_custom_days">
+        <item quantity="one">Custom: %1$d day before, at %2$s</item>
+        <item quantity="other">Custom: %1$d days before, at %2$s</item>
+    </plurals>
+    <string name="edit_remind_custom_same_day">Custom: on the expiry date, at %1$s</string>
+    <string name="edit_opened_label">Shorter shelf life once opened</string>
+    <string name="edit_opened_hint">Sauces, milk and cosmetics don\'t last as long after opening</string>
+    <plurals name="edit_use_within">
+        <item quantity="one">Within %1$d day</item>
+        <item quantity="other">Within %1$d days</item>
+    </plurals>
+    <string name="edit_opened_tip">When you open it, tap “I opened it” on the item page and the expiry date moves up automatically.</string>
+
+    <!-- 拍照识别 -->
+    <string name="close">Close</string>
+    <string name="scan_camera_failed">Couldn\'t open the camera. Please try again later.</string>
+    <string name="scan_photo_bad">That photo didn\'t come out. Try again.</string>
+    <string name="scan_capture_failed">Couldn\'t take the photo. Try again.</string>
+    <string name="scan_title_date">Scan expiry date</string>
+    <string name="scan_hint_date">Fit the date inside the frame and it\'s read automatically</string>
+    <string name="scan_hint_photo">Take a photo of the front so you can spot it in the list</string>
+    <string name="scan_recognizing">Reading…</string>
+    <string name="scan_saving">Saving…</string>
+    <string name="scan_torch_on">Turn on flashlight</string>
+    <string name="scan_torch_off">Turn off flashlight</string>
+    <string name="scan_made_on">Made %1$s</string>
+    <string name="scan_recognized">Found · %1$s</string>
+    <string name="scan_use">Use</string>
+    <string name="scan_gallery">Gallery</string>
+    <string name="scan_shoot">Take photo</string>
+    <string name="scan_manual">Type it in</string>
+    <string name="scan_permission_title">Camera access is needed to scan expiry dates</string>
+    <string name="scan_permission_denied">You can turn it on in system settings, or just type the date in.</string>
+    <string name="scan_permission_text">Photos stay on this phone</string>
+    <string name="scan_permission_button">Allow camera</string>
+
+    <!-- 家庭页 -->
+    <string name="create">Create</string>
+    <string name="name_separator">", "</string>
+    <string name="bluetooth">Bluetooth</string>
+    <string name="wifi">Wi-Fi</string>
+    <string name="my_name_label">What your family calls you</string>
+    <string name="my_name_hint">e.g. Dad, Mom</string>
+    <string name="family_invite">Invite family</string>
+    <string name="family_leave">Leave family</string>
+    <string name="family_leave_title">Leave %1$s?</string>
+    <string name="family_leave_text">You\'ll stop syncing with your family. Items on your phone will stay.</string>
+    <string name="family_leave_confirm">Leave</string>
+    <string name="family_intro_title">Share with your family</string>
+    <string name="family_intro_text">Invite your family to share one list of items.\nEveryone gets a reminder before things expire.</string>
+    <string name="family_feature_wifi_title">Syncs on the same Wi-Fi</string>
+    <string name="family_feature_wifi_text">Items and photos sync whenever family members open Xianji</string>
+    <string name="family_feature_bt_title">Bluetooth when there\'s no Wi-Fi</string>
+    <string name="family_feature_bt_text">Pick a family member\'s phone from the Bluetooth list to sync</string>
+    <string name="family_feature_join_title">Everyone hears when someone joins</string>
+    <string name="family_feature_join_text">e.g. “Amy joined Our family”</string>
+    <string name="family_create">Create a family</string>
+    <string name="family_join">Join your family\'s group</string>
+    <plurals name="family_member_count">
+        <item quantity="one">%1$d member</item>
+        <item quantity="other">%1$d members</item>
+    </plurals>
+    <plurals name="family_item_count">
+        <item quantity="one">%1$d item</item>
+        <item quantity="other">%1$d items</item>
+    </plurals>
+    <string name="family_syncing">Syncing…</string>
+    <string name="family_sync_now">Sync now</string>
+    <string name="family_chat">Family chat</string>
+    <string name="family_chat_empty">No messages yet. Say hi to your family!</string>
+    <string name="family_nobody_online">No family members nearby</string>
+    <string name="family_online">Nearby: %1$s</string>
+    <string name="family_last_sync">%1$s · Synced with %2$s via %3$s</string>
+    <string name="family_sync_hint">Syncs automatically when family members have Xianji open on the same Wi-Fi or with Bluetooth on</string>
+    <string name="family_member_fallback">a family member</string>
+    <string name="family_members">Members</string>
+    <string name="family_member_me">%1$s (you)</string>
+    <string name="family_owner">Owner</string>
+    <string name="family_new_member">New</string>
+    <string name="family_joined_on">Joined %1$s</string>
+    <string name="family_default_name">Our family</string>
+    <string name="family_name_label">Family name</string>
+
+    <!-- 家庭群 -->
+    <string name="chat_everyone">everyone</string>
+    <string name="chat_everyone_avatar">\@</string>
+    <plurals name="chat_people">
+        <item quantity="one">%1$d person</item>
+        <item quantity="other">%1$d people</item>
+    </plurals>
+    <string name="chat_empty_title">Start a family chat</string>
+    <string name="chat_empty_text">Type @ to get someone’s attention</string>
+    <string name="chat_mention">Mention someone</string>
+    <string name="chat_message">Message</string>
+    <string name="chat_input_hint">Message, or type @ to mention</string>
+    <string name="chat_send">Send</string>
+    <string name="chat_mention_who">Mention who?</string>
+
+    <!-- 邀请家人 -->
+    <string name="invite_title">Invite family to %1$s</string>
+    <string name="invite_text">Once they join, everyone sees the same list\nand gets a reminder before things expire.</string>
+    <string name="invite_shake">Shake to join</string>
+    <string name="invite_shake_on">Family members just shake their phone to ask. Tap Allow to let them in.</string>
+    <string name="invite_shake_off">When on, family on the same Wi-Fi can shake their phone to ask to join</string>
+    <string name="invite_or_code">Or use an invite code</string>
+    <string name="invite_code_valid">Works while this screen is open</string>
+    <string name="invite_waiting">Waiting for family to join…</string>
+    <string name="invite_joined">%1$s joined</string>
+    <string name="invite_how">How they join</string>
+    <string name="invite_step_open">On their phone, open Xianji → Family → Join your family\'s group</string>
+    <string name="invite_step_wifi">On the same Wi-Fi, %1$s shows up automatically. Enter the code above.</string>
+    <string name="invite_step_bt_visible">No Wi-Fi? Search over Bluetooth and pick “%1$s”.</string>
+    <string name="invite_step_bt">No Wi-Fi? Turn on Bluetooth invite, then search for this phone over Bluetooth.</string>
+    <string name="invite_bt_button">Turn on Bluetooth invite</string>
+    <string name="invite_bt_on">Bluetooth is on. This phone stays visible for 5 minutes.</string>
+    <string name="invite_manual_address">If it doesn\'t show up, they can enter this address: %1$s</string>
+
+    <!-- 加入家庭 -->
+    <string name="my_name">Name</string>
+    <string name="join_title">Join a family</string>
+    <string name="join_shake_need_name">Enter what your family calls you first, then shake.</string>
+    <string name="join_shake_none">No family nearby has Shake to join turned on. Ask them to turn it on under Family → Invite family, and make sure you are on the same Wi-Fi.</string>
+    <string name="join_error_wrong_code">That code isn\'t right. Check it with your family (a new code is issued after 5 wrong tries).</string>
+    <string name="join_error_shake_closed">They have turned off Shake to join</string>
+    <string name="join_error_no_invite">They don\'t have the Invite family screen open</string>
+    <string name="join_error_declined">They declined, or didn\'t respond within a minute</string>
+    <string name="join_error_upgrade">The two phones run different versions of Xianji. Update both to the latest version, then try again.</string>
+    <string name="join_error_bluetooth">Couldn\'t connect over Bluetooth. Make sure they have Xianji\'s invite screen open and the phones are close together.</string>
+    <string name="join_error_wifi">Couldn\'t connect. Make sure both phones are on the same Wi-Fi, or try Bluetooth.</string>
+    <string name="join_pick_phone">Choose your family member\'s phone</string>
+    <string name="join_pick_phone_hint">They need to open Family → Invite family first</string>
+    <string name="join_same_wifi">Same Wi-Fi</string>
+    <string name="join_looking">Looking…</string>
+    <string name="join_phone_of">%1$s · %2$s\'s phone</string>
+    <string name="join_search_bt">Search Bluetooth devices</string>
+    <string name="join_pick_bt_hint">Pick the phone name shown on their invite screen</string>
+    <string name="join_bt_paired">%1$s (paired)</string>
+    <string name="join_searching_bt">Searching for Bluetooth devices…</string>
+    <string name="join_search_again">Search again</string>
+    <string name="join_manual">Can\'t find it? Enter the address</string>
+    <string name="join_address_hint">Shown at the bottom of their invite screen, e.g. 192.168.1.23</string>
+    <string name="join_address">Address</string>
+    <string name="join_code">Invite code</string>
+    <string name="join_code_hint">6 digits</string>
+    <string name="join_joining">Joining…</string>
+    <string name="join_button">Join</string>
+    <string name="join_shake_text">Once your family turns on Shake to join, shake your phone to ask. You are in as soon as they allow it.</string>
+    <string name="join_shake_waiting">Request sent. Waiting for %2$s in %1$s to allow it…</string>
+    <string name="join_shake_choose">A few families nearby have Shake to join on. Pick yours:</string>
+    <string name="join_shake_tap">Can\'t shake? Tap here</string>
+    <string name="join_done_title">You\'ve joined %1$s</string>
+    <string name="join_done_text">The person who invited you has been notified. Others will be too when they open Xianji.</string>
+    <plurals name="join_done_shared">
+        <item quantity="one">The %1$d item on your phone is now shared with your family too</item>
+        <item quantity="other">The %1$d items on your phone are now shared with your family too</item>
+    </plurals>
+    <string name="join_done_button">Get started</string>
+
+    <!-- 我的 -->
+    <string name="me_member_of">Member of %1$s · Syncs with your family</string>
+    <string name="me_local_only">Your data stays on this phone</string>
+    <string name="me_edit_name">Edit name</string>
+    <string name="me_name_dialog_text">This is the name your family sees on the Family screen and in the chat.</string>
+    <string name="me_notifications_off">Notifications are off, so you won\'t get expiry reminders</string>
+    <string name="me_notifications_turn_on">Turn on notifications</string>
+    <string name="me_stat_used">Used in time</string>
+    <string name="me_stat_wasted">Wasted</string>
+    <string name="me_stat_active">In stock</string>
+    <string name="me_section_reminders">Reminders</string>
+    <string name="me_daily_time">Daily reminder time</string>
+    <string name="me_remind_ahead">How far ahead to remind</string>
+    <string name="me_remind_ahead_hint">New items use these settings. You can also change them for each item.</string>
+    <string name="me_day_of">Remind me again on the day</string>
+    <string name="me_check_now">Check now</string>
+    <string name="me_check_now_text">You\'ll be notified right away about anything that needs attention</string>
+    <string name="me_checked">Checked</string>
+    <string name="me_section_general">Items &amp; settings</string>
+    <plurals name="me_item_count">
+        <item quantity="one">%1$d</item>
+        <item quantity="other">%1$d</item>
+    </plurals>
+    <string name="me_language">Language</string>
+    <string name="language_system">System default</string>
+    <string name="me_battery">Not getting reminders?</string>
+    <string name="me_battery_text">Let Xianji run in the background in system settings</string>
+    <string name="me_section_about">About</string>
+    <string name="me_about">About Xianji</string>
+    <string name="me_feedback">Send feedback</string>
+    <string name="me_feedback_text">Email us about what works and what doesn\'t</string>
+    <string name="me_no_email_app">No email app found</string>
+    <string name="feedback_subject">Xianji feedback (%1$s)</string>
+    <string name="feedback_body">\n\n--\nVersion: %1$s\nDevice: %2$s\nAndroid %3$s</string>
+    <string name="me_clear">Clear data on this phone</string>
+    <string name="me_clear_text">Delete items, photos, alerts and chat history</string>
+    <string name="me_clear_title">Clear all data on this phone?</string>
+    <string name="me_clear_body">All items, photos, alerts and family chat messages will be deleted. This can\'t be undone. Your reminder settings, language, name and photo are kept.</string>
+    <string name="me_clear_family">You\'ll leave %1$s first. Nothing changes on your family\'s phones.</string>
+    <string name="me_clear_confirm">Clear</string>
+    <string name="me_clear_done">Data on this phone has been cleared</string>
+
+    <!-- 头像 -->
+    <string name="avatar_change">Change photo</string>
+    <string name="avatar_pick">Choose from gallery</string>
+    <string name="avatar_reset">Use default avatar</string>
+    <string name="avatar_load_failed">Couldn\'t open that photo. Try another one.</string>
+    <string name="avatar_crop_hint">Drag or pinch to fit what you want inside the circle</string>
+    <string name="avatar_use">Use photo</string>
+
+    <!-- 关于 -->
+    <string name="about_version">Version %1$s</string>
+    <string name="about_tagline">Snap the expiry date, get a reminder before it goes off.</string>
+    <string name="about_privacy_title">Privacy</string>
+    <string name="about_privacy_local">Xianji has no servers and no accounts. Your items, photos and chats live only on your phone and your family\'s phones.</string>
+    <string name="about_privacy_sync">Family members sync directly over the same Wi-Fi or Bluetooth, and everything sent between phones is encrypted.</string>
+    <string name="about_privacy_scan">Dates are read from photos right on your phone. Photos are never uploaded.</string>
+
+    <!-- 价格与月度汇报 -->
+    <string name="price_label">Price</string>
+    <string name="price_hint">Optional</string>
+    <plurals name="price_total">
+        <item quantity="one">Total for %d item</item>
+        <item quantity="other">Total for all %d items</item>
+    </plurals>
+    <string name="price_tip">Add a price to see how much your family finishes and throws away on the Me tab.</string>
+    <string name="food_kind_label">Nutrition as</string>
+    <string name="food_kind_auto">%1$s (guessed from name)</string>
+    <string name="food_kind_unknown">Not recognized. Tap to choose.</string>
+    <string name="food_kind_none">Don\'t count</string>
+    <string name="food_kind_pick_title">Count nutrition as</string>
+    <string name="food_kind_pick_auto">Guess from the name</string>
+    <string name="grams_label">Net content each</string>
+    <string name="grams_unit">g/ml</string>
+    <string name="grams_hint">~%1$d</string>
+    <string name="nutrition_tip">The monthly report estimates nutrition from this. Leave it blank to use a typical pack size.</string>
+    <string name="detail_price">Price</string>
+    <string name="money_yuan">¥%1$s</string>
+    <string name="money_title">Money finished &amp; wasted</string>
+    <string name="money_month">This month</string>
+    <string name="money_total">All time</string>
+    <string name="money_used">Finished</string>
+    <string name="money_tossed">Thrown away</string>
+    <string name="money_note">Whole family, priced items only</string>
+    <string name="money_empty">Add prices to your items to see how much your family finishes and throws away.</string>
+    <string name="report_section">Monthly family report</string>
+    <string name="household_people">People in household</string>
+    <plurals name="household_people_value">
+        <item quantity="one">%d person</item>
+        <item quantity="other">%d people</item>
+    </plurals>
+    <string name="household_auto">Same as family members</string>
+    <string name="household_manual">Set by hand, shared with family</string>
+    <string name="household_dialog_text">The monthly report uses this to work out how much nutrition your household needs. Raise it if someone at home doesn\'t use Xianji.</string>
+    <string name="household_use_members">Use member count (%1$s)</string>
+    <string name="report_preview">This month so far</string>
+    <string name="report_preview_sub_family">Last month\'s report is posted to the family chat on the 1st</string>
+    <string name="report_preview_sub_single">Join a family to get a report in the family chat on the 1st of each month</string>
+    <string name="report_post">Post to family chat</string>
+    <string name="report_posted">Posted to the family chat</string>
+    <string name="report_author">Xianji</string>
+    <string name="report_title_month">%1$s family report</string>
+    <string name="report_title_partial">%1$s so far (through %2$s)</string>
+    <string name="report_scope">%1$s · %2$s</string>
+    <plurals name="report_people">
+        <item quantity="one">%d person</item>
+        <item quantity="other">%d people</item>
+    </plurals>
+    <plurals name="report_days">
+        <item quantity="one">%d day</item>
+        <item quantity="other">%d days</item>
+    </plurals>
+    <plurals name="report_used">
+        <item quantity="one">Finished %1$d item, %2$s</item>
+        <item quantity="other">Finished %1$d items, %2$s</item>
+    </plurals>
+    <string name="report_no_used">Nothing was marked as finished</string>
+    <string name="report_nutrition_title">Nutrition vs. recommended intake</string>
+    <string name="report_enough">Enough</string>
+    <string name="report_short">Short</string>
+    <string name="report_enough_line">Enough: %1$s</string>
+    <string name="report_short_line">Short: %1$s</string>
+    <string name="report_no_nutrition">None of the finished items had nutrition data</string>
+    <string name="report_unknown_foods">Not recognized, left out of nutrition: %1$s</string>
+    <string name="report_of_need">%1$s of %2$s</string>
+    <plurals name="report_wasted">
+        <item quantity="one">Threw away %1$d item, %2$s wasted</item>
+        <item quantity="other">Threw away %1$d items, %2$s wasted</item>
+    </plurals>
+    <string name="report_no_waste">Nothing thrown away. No waste!</string>
+    <string name="report_wasted_item">%1$s (%2$s)</string>
+    <plurals name="report_wasted_unpriced">
+        <item quantity="one">%d item had no price and isn\'t counted</item>
+        <item quantity="other">%d items had no price and aren\'t counted</item>
+    </plurals>
+    <plurals name="report_wasted_more">
+        <item quantity="one">+%d more</item>
+        <item quantity="other">+%d more</item>
+    </plurals>
+    <string name="report_footnote">Only food marked as finished in Xianji is counted, not meals you didn\'t record, so nutrition will usually look low. For reference only. Estimates use common foods from the China Food Composition Tables; targets are adult averages from the Chinese Dietary Reference Intakes (2023).</string>
+    <string name="nutrient_energy">Energy</string>
+    <string name="nutrient_protein">Protein</string>
+    <string name="nutrient_fat">Fat</string>
+    <string name="nutrient_carbs">Carbohydrates</string>
+    <string name="nutrient_fiber">Fiber</string>
+    <string name="nutrient_calcium">Calcium</string>
+    <string name="nutrient_iron">Iron</string>
+    <string name="nutrient_vitamin_c">Vitamin C</string>
+    <string name="amount_kcal">%1$s kcal</string>
+    <string name="amount_g">%1$s g</string>
+    <string name="amount_mg">%1$s mg</string>
+    <string name="food_group_dairy">Dairy</string>
+    <string name="food_group_egg">Eggs</string>
+    <string name="food_group_meat">Meat</string>
+    <string name="food_group_seafood">Seafood</string>
+    <string name="food_group_grain">Staples</string>
+    <string name="food_group_soy">Soy &amp; beans</string>
+    <string name="food_group_vegetable">Vegetables</string>
+    <string name="food_group_fruit">Fruit</string>
+    <string name="food_group_snack">Snacks</string>
+    <string name="food_group_drink">Drinks</string>
+    <string name="food_group_oil_sugar">Oil &amp; sugar</string>
+    <string name="food_milk">Milk</string>
+    <string name="food_yogurt">Yogurt</string>
+    <string name="food_cheese">Cheese</string>
+    <string name="food_milk_powder">Milk powder</string>
+    <string name="food_egg">Eggs</string>
+    <string name="food_pork">Lean pork</string>
+    <string name="food_pork_fatty">Pork belly</string>
+    <string name="food_beef">Beef</string>
+    <string name="food_lamb">Lamb</string>
+    <string name="food_chicken">Chicken</string>
+    <string name="food_duck">Duck</string>
+    <string name="food_ham_sausage">Ham</string>
+    <string name="food_sausage">Sausage</string>
+    <string name="food_fish">Fish</string>
+    <string name="food_shrimp">Shrimp</string>
+    <string name="food_rice">Rice</string>
+    <string name="food_flour">Flour</string>
+    <string name="food_noodles">Noodles</string>
+    <string name="food_instant_noodles">Instant noodles</string>
+    <string name="food_bread">Bread</string>
+    <string name="food_steamed_bun">Steamed buns</string>
+    <string name="food_oats">Oats</string>
+    <string name="food_dumplings">Dumplings</string>
+    <string name="food_potato">Potato</string>
+    <string name="food_sweet_potato">Sweet potato</string>
+    <string name="food_tofu">Tofu</string>
+    <string name="food_soy_milk">Soy milk</string>
+    <string name="food_soybean">Beans</string>
+    <string name="food_leafy_greens">Leafy greens</string>
+    <string name="food_cabbage">Cabbage</string>
+    <string name="food_tomato">Tomato</string>
+    <string name="food_cucumber">Cucumber</string>
+    <string name="food_carrot">Carrot</string>
+    <string name="food_broccoli">Broccoli</string>
+    <string name="food_mushroom">Mushrooms</string>
+    <string name="food_vegetable">Other vegetables</string>
+    <string name="food_apple">Apple</string>
+    <string name="food_banana">Banana</string>
+    <string name="food_orange">Orange</string>
+    <string name="food_grape">Grapes</string>
+    <string name="food_pear">Pear</string>
+    <string name="food_watermelon">Watermelon</string>
+    <string name="food_strawberry">Berries</string>
+    <string name="food_kiwi">Kiwi</string>
+    <string name="food_fruit">Other fruit</string>
+    <string name="food_nuts">Nuts</string>
+    <string name="food_biscuit">Biscuits</string>
+    <string name="food_chips">Chips</string>
+    <string name="food_chocolate">Chocolate</string>
+    <string name="food_ice_cream">Ice cream</string>
+    <string name="food_cake">Cake &amp; pastry</string>
+    <string name="food_juice">Juice</string>
+    <string name="food_soft_drink">Sugary drinks</string>
+    <string name="food_water_tea">Water, tea &amp; coffee</string>
+    <string name="food_oil">Cooking oil</string>
+    <string name="food_sugar">Sugar</string>
+    <string name="food_honey">Honey</string>
+
+    <!-- Medicine reminders -->
+    <string name="dose_label">Medicine reminders</string>
+    <string name="dose_hint">Get reminded at set times every day</string>
+    <string name="dose_times_label">Times a day</string>
+    <plurals name="dose_count">
+        <item quantity="one">%d time</item>
+        <item quantity="other">%d times</item>
+    </plurals>
+    <string name="dose_clock_label">When (tap a time to change it)</string>
+    <string name="dose_pick_time">Time to take it</string>
+    <string name="dose_amount_label">How much each time</string>
+    <string name="dose_for_label">Who takes it</string>
+    <string name="dose_for_tip">Only the phone of the person taking it will remind them</string>
+    <string name="dose_exact_off">Without the “Alarms &amp; reminders” permission, reminders may come late</string>
+    <string name="dose_exact_fix">Turn on</string>
+    <string name="dose_notify_off">Notifications are off, so no reminders will show</string>
+    <plurals name="dose_unit_tablet">
+        <item quantity="one">tablet</item>
+        <item quantity="other">tablets</item>
+    </plurals>
+    <plurals name="dose_unit_capsule">
+        <item quantity="one">capsule</item>
+        <item quantity="other">capsules</item>
+    </plurals>
+    <plurals name="dose_unit_sachet">
+        <item quantity="one">sachet</item>
+        <item quantity="other">sachets</item>
+    </plurals>
+    <plurals name="dose_unit_ml">
+        <item quantity="one">ml</item>
+        <item quantity="other">ml</item>
+    </plurals>
+    <plurals name="dose_unit_drop">
+        <item quantity="one">drop</item>
+        <item quantity="other">drops</item>
+    </plurals>
+    <plurals name="dose_unit_puff">
+        <item quantity="one">puff</item>
+        <item quantity="other">puffs</item>
+    </plurals>
+    <string name="dose_amount">%1$s %2$s</string>
+    <plurals name="dose_summary">
+        <item quantity="one">%1$d time a day, %2$s each time</item>
+        <item quantity="other">%1$d times a day, %2$s each time</item>
+    </plurals>
+    <string name="dose_notify_title">Time for your medicine · %1$s</string>
+    <string name="dose_notify_body">%1$s: %2$s</string>
+    <string name="dose_notify_expired"> (this pack has expired, time for a new one)</string>
+    <string name="dose_taken">Taken</string>
+    <string name="channel_dose_name">Medicine reminders</string>
+    <string name="channel_dose_description">Reminds you when it is time to take your medicine</string>
+
+    <!-- Likes on finished items -->
+    <string name="like_action">Like what %1$s finished</string>
+    <string name="like_undo">Take back your like for %1$s</string>
+    <string name="likes_mine">See who liked this</string>
+    <plurals name="like_count">
+        <item quantity="one">%d like</item>
+        <item quantity="other">%d likes</item>
+    </plurals>
+    <string name="likes_title">Who liked this</string>
+    <string name="likes_none">No likes yet. Finish your food instead of wasting it and your family can like it.</string>
+    <string name="notify_liked_one">%1$s liked what you finished</string>
+    <plurals name="notify_liked_many">
+        <item quantity="one">Your family gave you %d like</item>
+        <item quantity="other">Your family gave you %d likes</item>
+    </plurals>
+    <string name="notify_liked_body">%2$s · %1$s</string>
+
+    <!-- Privacy policy and first-launch consent (bump PRIVACY_POLICY_VERSION when the policy changes) -->
+    <string name="consent_title">Welcome to Xianji</string>
+    <string name="consent_body">Please read the Privacy Policy before you start. In short:\n\n· Xianji has no accounts and no servers. Your items, photos, chats and settings stay on your phone and your family\'s phones. The developer never receives them.\n\n· Once you join a family, this information is encrypted and sent to your family\'s phones over the same Wi-Fi or Bluetooth.\n\n· Camera, notification, Bluetooth and other permissions are only requested when you use the feature that needs them. If you decline, everything else still works.\n\n· Dates are read with Google ML Kit on your phone and photos are never uploaded. ML Kit may send usage statistics and basic device information to Google.\n\nBy tapping Agree and continue you confirm that you have read and agree to the Privacy Policy.</string>
+    <string name="consent_read_policy">Read the full Privacy Policy</string>
+    <string name="consent_agree">Agree and continue</string>
+    <string name="consent_disagree">Disagree and exit</string>
+    <string name="about_privacy_policy">Read the Privacy Policy</string>
+    <string name="privacy_policy_title">Privacy Policy</string>
+    <string name="privacy_policy_updated">Last updated: November 2, 2026</string>
+    <string name="privacy_policy_body">Xianji (\"the app\") is made by an individual developer. This policy explains what information the app handles and how.\n\n1. No servers, no accounts\nThe app needs no sign-up and has no servers of its own. The items you add (names, dates, prices, storage places, photos), your reminder and medicine settings, family chat messages, your nickname and photo are stored only on your phone. The developer never receives them.\n\n2. Sharing with family\nAfter you create or join a family, this information is encrypted and sent directly to your family members\' phones over the same Wi-Fi or Bluetooth, without passing through any server. Your family can see shared items, who added and finished them, chat messages, nicknames and photos. You can leave the family at any time. Information already sent to your family stays on their phones until they delete it.\n\n3. Permissions and why they are needed\n· Camera: to photograph expiry labels and products. Without it you can still pick a photo or type the date.\n· Photos: through the system photo picker, the app only reads the one photo you choose.\n· Notifications: expiry and medicine reminders, family members joining, mentions and likes.\n· Alarms and reminders: so medicine reminders arrive on time.\n· Run at startup: to reschedule medicine reminders after the phone restarts.\n· Network and Wi-Fi state: to find your family\'s phones on the same Wi-Fi and sync.\n· Bluetooth (nearby devices): to sync with family when there is no Wi-Fi.\n· Location: only on Android 11 and earlier, where the system requires it to search for Bluetooth devices. The app does not read your location.\nYou can turn off any of these in system settings. The related feature then stops working and everything else is unaffected.\n\n4. Third-party SDKs\nThe app uses Google ML Kit text recognition (bundled model) to read dates on your phone. Photos are not uploaded. According to Google, ML Kit may send API usage and performance statistics, plus basic device and app information (such as device model, OS version, app package name and version), to Google to diagnose and improve the service. See Google\'s ML Kit terms and data disclosure for details. Other open-source libraries used by the app run only on your phone and do not collect personal information.\n\n5. Storage and deletion\nInformation stays on your phone until you delete items, clear everything in Me → Clear data on this phone, or uninstall the app. Your family identity (member ID and family key) is not included in system backups or phone-to-phone transfers.\n\n6. Your rights\nYou can view, change and delete what you entered directly in the app, withdraw permissions in system settings, and withdraw all consent by uninstalling the app.\n\n7. Children\nIf you are under 14, please read this policy and use the app with a parent or guardian.\n\n8. Changes\nWhen this policy changes, the app will ask you to read and agree to it again.\n\n9. Contact\nIf you have questions, contact the developer through Me → Send feedback.</string>
+</resources>

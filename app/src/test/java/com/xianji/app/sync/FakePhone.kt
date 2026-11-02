@@ -18,6 +18,9 @@ internal class FakePhone(name: String) : SyncStore, SyncHost {
     val messages = linkedMapOf<String, MessageDto>()
     val joinedEvents = mutableListOf<String>()
     val mentionedMe = mutableListOf<String>()
+    /** 点赞：(物品 uid, 成员 id) → 那一条；likedMe 记下收到的新赞是谁点的。 */
+    val likes = linkedMapOf<Pair<String, String>, LikeDto>()
+    val likedMe = mutableListOf<String>()
     /** 摇一摇申请来了怎么回答；记录谁申请过。 */
     var approve: (MemberDto) -> Boolean = { false }
     val knockedBy = mutableListOf<String>()
@@ -41,6 +44,22 @@ internal class FakePhone(name: String) : SyncStore, SyncHost {
         )
         if (photo != null && bytes != null) photos[photo] = bytes
     }
+
+    /** 换头像：照片放进本机，自己的成员记录记上文件名。 */
+    fun setAvatar(name: String, bytes: ByteArray, at: Long = System.currentTimeMillis()) {
+        photos[name] = bytes
+        me = me.copy(avatar = name, updatedAt = at)
+        if (family != null) members[memberId] = me
+    }
+
+    /** 点赞或取消（[liked] 为 false）。 */
+    fun like(itemUid: String, liked: Boolean = true, at: Long = System.currentTimeMillis()) {
+        likes[itemUid to memberId] = LikeDto(itemUid, memberId, me.name, liked, at)
+    }
+
+    fun likesOn(itemUid: String) = likes.values.filter { it.itemUid == itemUid && it.liked }.map { it.memberName }.toSet()
+
+    fun member(id: String) = members.getValue(id)
 
     fun item(name: String) = items.values.first { it.name == name }
     fun liveNames() = items.values.filter { !it.deleted }.map { it.name }.toSet()
@@ -87,10 +106,25 @@ internal class FakePhone(name: String) : SyncStore, SyncHost {
         return added
     }
 
+    override suspend fun missingAvatars() = members.values.mapNotNull { it.avatar }.filter { it !in photos }
+
     override suspend fun allMessages() = messages.values.toList()
 
     override suspend fun mergeMessages(remote: List<MessageDto>): List<MessageDto> =
         remote.filter { it.uid !in messages }.onEach { messages[it.uid] = it }
+
+    override suspend fun allLikes() = likes.values.toList()
+
+    override suspend fun mergeLikes(remote: List<LikeDto>): List<LikeDto> {
+        val added = mutableListOf<LikeDto>()
+        for (r in remote) {
+            val local = likes[r.itemUid to r.memberId]
+            if (!SyncMerge.remoteWins(local, r)) continue
+            likes[r.itemUid to r.memberId] = r
+            if (r.liked && local?.liked != true) added += r
+        }
+        return added
+    }
 
     override fun readPhoto(name: String) = photos[name]
     override fun writePhoto(name: String, bytes: ByteArray) {
@@ -111,6 +145,10 @@ internal class FakePhone(name: String) : SyncStore, SyncHost {
 
     override suspend fun onNewMessages(family: FamilyInfo, me: MemberDto, messages: List<MessageDto>) {
         mentionedMe += messages.filter { m -> m.mentions.any { it == me.id || it == "*" } }.map { it.text }
+    }
+
+    override suspend fun onNewLikes(me: MemberDto, likes: List<LikeDto>) {
+        likedMe += likes.map { it.memberName }
     }
 
     override suspend fun approveJoin(family: FamilyInfo, member: MemberDto): Boolean {

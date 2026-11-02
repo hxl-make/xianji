@@ -4,19 +4,31 @@ import androidx.room.withTransaction
 import com.xianji.app.data.AppDatabase
 import com.xianji.app.data.Category
 import com.xianji.app.data.ChatMessage
+import com.xianji.app.data.FamilyRepository
 import com.xianji.app.data.Item
+import com.xianji.app.data.Like
 import com.xianji.app.data.ItemStatus
 import com.xianji.app.data.Location
 import com.xianji.app.data.Member
 import com.xianji.app.data.PhotoStore
+import com.xianji.app.data.SyncClock
 import java.io.File
 import java.time.LocalDate
 
-/** 用本机数据库实现 [SyncStore]。远端的改动直接写库，不会再触发一轮同步。 */
-class RoomSyncStore(private val db: AppDatabase, private val photos: PhotoStore) : SyncStore {
+/**
+ * 用本机数据库实现 [SyncStore]。远端的改动直接写库，不会再触发一轮同步。
+ * 收到的修改时间都告诉 [clock]，本机之后的修改时间一定比它们大（见 [SyncClock]）。
+ */
+class RoomSyncStore(
+    private val db: AppDatabase,
+    private val photos: PhotoStore,
+    private val family: FamilyRepository,
+    private val clock: SyncClock,
+) : SyncStore {
     private val items = db.itemDao()
     private val members = db.memberDao()
     private val chat = db.chatDao()
+    private val likes = db.likeDao()
 
     override suspend fun allItems(): List<ItemDto> = items.allForSync().map { it.toDto() }
 
@@ -24,9 +36,10 @@ class RoomSyncStore(private val db: AppDatabase, private val photos: PhotoStore)
         val want = mutableListOf<String>()
         db.withTransaction {
             for (incoming in remote) {
-                val r = incoming.copy(photo = SyncMerge.safePhotoName(incoming.photo))
-                val local = items.getByUid(r.uid)
-                if (!SyncMerge.remoteWins(local?.toDto(), r)) continue
+                val local = items.getByUid(incoming.uid)
+                val localDto = local?.toDto()
+                val r = SyncMerge.keepNewFields(incoming.copy(photo = SyncMerge.safePhotoName(incoming.photo)), localDto)
+                if (!SyncMerge.remoteWins(localDto, r)) continue
                 val merged = r.toItem(local)
                 if (local == null) items.insert(merged) else items.update(merged)
                 if (r.deleted) {
@@ -36,6 +49,7 @@ class RoomSyncStore(private val db: AppDatabase, private val photos: PhotoStore)
                 }
             }
         }
+        remote.maxOfOrNull { it.updatedAt }?.let { clock.observe(it) }
         return want
     }
 
@@ -44,16 +58,23 @@ class RoomSyncStore(private val db: AppDatabase, private val photos: PhotoStore)
     override suspend fun mergeMembers(remote: List<MemberDto>): List<MemberDto> {
         val added = mutableListOf<MemberDto>()
         db.withTransaction {
-            for (r in remote) {
+            for (incoming in remote) {
+                val r = incoming.copy(avatar = SyncMerge.safePhotoName(incoming.avatar))
                 val local = members.get(r.id)
                 if (SyncMerge.remoteWins(local?.toDto(), r)) {
                     members.upsert(r.toEntity())
                     if (local == null) added += r
+                    // 换了头像，旧照片用不到了
+                    if (local?.avatar != null && local.avatar != r.avatar) photos.delete(photos.fileFor(local.avatar).path)
                 }
             }
         }
+        remote.maxOfOrNull { it.updatedAt }?.let { clock.observe(it) }
         return added
     }
+
+    override suspend fun missingAvatars(): List<String> =
+        members.all().mapNotNull { it.avatar }.filter { !photos.fileFor(it).isFile }
 
     override suspend fun allMessages(): List<MessageDto> = chat.recentForSync().map { it.toDto() }
 
@@ -61,11 +82,42 @@ class RoomSyncStore(private val db: AppDatabase, private val photos: PhotoStore)
         val added = mutableListOf<MessageDto>()
         db.withTransaction {
             for (m in remote) {
-                if (m.text.isBlank() || m.text.length > 2_000) continue
-                if (chat.insert(m.toEntity()) != -1L) added += m
+                if (m.text.isBlank() || m.text.length > 2_000 || (m.content?.length ?: 0) > 20_000) continue
+                if (chat.insert(m.toEntity()) != -1L) {
+                    added += m
+                } else if (m.content != null) {
+                    // 同一份月度汇报两台手机各生成了一条，全家都留同一条
+                    val local = chat.getByUid(m.uid)
+                    if (local != null && SyncMerge.reportWins(local.toDto(), m)) chat.update(m.toEntity().copy(id = local.id))
+                }
             }
         }
         return added.sortedBy { it.createdAt }
+    }
+
+    override suspend fun household(): HouseholdDto? = family.household()
+    override suspend fun mergeHousehold(remote: HouseholdDto?) {
+        if (remote != null) {
+            clock.observe(remote.updatedAt)
+            family.mergeHousehold(remote)
+        }
+    }
+
+    override suspend fun allLikes(): List<LikeDto> = likes.all().map { it.toDto() }
+
+    override suspend fun mergeLikes(remote: List<LikeDto>): List<LikeDto> {
+        val added = mutableListOf<LikeDto>()
+        db.withTransaction {
+            for (r in remote) {
+                if (r.itemUid.length > 64 || r.memberId.length > 64 || r.memberName.length > 40) continue
+                val local = likes.get(r.itemUid, r.memberId)?.toDto()
+                if (!SyncMerge.remoteWins(local, r)) continue
+                likes.upsert(r.toEntity())
+                if (r.liked && local?.liked != true) added += r
+            }
+        }
+        remote.maxOfOrNull { it.updatedAt }?.let { clock.observe(it) }
+        return added
     }
 
     override fun readPhoto(name: String): ByteArray? = photos.read(name)
@@ -100,6 +152,14 @@ class RoomSyncStore(private val db: AppDatabase, private val photos: PhotoStore)
             notifiedStage = if (sameReminder) local!!.notifiedStage else 0,
             updatedAt = updatedAt,
             deleted = deleted,
+            priceCents = priceCents?.takeIf { it > 0 },
+            food = food,
+            grams = grams?.takeIf { it > 0 },
+            doseTimes = doseTimes?.take(64),
+            doseAmount = doseAmount?.take(8),
+            doseUnit = doseUnit,
+            doseFor = doseFor,
+            handledById = handledById,
         )
     }
 }
@@ -124,12 +184,21 @@ fun Item.toDto() = ItemDto(
     handledBy = handledBy,
     updatedAt = updatedAt,
     deleted = deleted,
+    priceCents = priceCents,
+    food = food,
+    grams = grams,
+    doseTimes = doseTimes,
+    doseAmount = doseAmount,
+    doseUnit = doseUnit,
+    doseFor = doseFor,
+    handledById = handledById,
+    fields = ItemDto.FIELDS,
 )
 
-fun Member.toDto() = MemberDto(id, name, joinedAt, updatedAt)
-fun MemberDto.toEntity() = Member(id, name, joinedAt, updatedAt)
+fun Member.toDto() = MemberDto(id, name, joinedAt, updatedAt, avatar)
+fun MemberDto.toEntity() = Member(id, name, joinedAt, updatedAt, avatar)
 
-fun ChatMessage.toDto() = MessageDto(uid, authorId, authorName, text, mentionIds, createdAt)
+fun ChatMessage.toDto() = MessageDto(uid, authorId, authorName, text, mentionIds, createdAt, content)
 fun MessageDto.toEntity() = ChatMessage(
     uid = uid,
     authorId = authorId,
@@ -137,4 +206,8 @@ fun MessageDto.toEntity() = ChatMessage(
     text = text,
     mentions = mentions.filter { it.isNotBlank() && !it.contains(",") }.joinToString(","),
     createdAt = createdAt,
+    content = content,
 )
+
+fun Like.toDto() = LikeDto(itemUid, memberId, memberName, liked, updatedAt)
+fun LikeDto.toEntity() = Like(itemUid, memberId, memberName, liked, updatedAt)

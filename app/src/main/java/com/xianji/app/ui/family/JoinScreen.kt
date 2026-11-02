@@ -4,6 +4,7 @@ import android.bluetooth.BluetoothAdapter
 import android.content.Intent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.annotation.StringRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -36,6 +37,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -49,6 +52,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import com.xianji.app.AppContainer
+import com.xianji.app.R
 import com.xianji.app.sync.FamilyInfo
 import com.xianji.app.sync.FamilySync
 import com.xianji.app.sync.JoinResult
@@ -63,6 +67,7 @@ import com.xianji.app.ui.components.XCard
 import com.xianji.app.ui.components.XDivider
 import com.xianji.app.ui.theme.Xj
 import com.xianji.app.ui.theme.XjIcons
+import java.net.InetSocketAddress
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -72,7 +77,6 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
-import java.net.InetSocketAddress
 
 /** 要连的那台手机：同一 Wi-Fi 下自动找到的、蓝牙搜到的，或者手动输入的地址。 */
 sealed interface JoinTarget {
@@ -89,14 +93,14 @@ data class JoinForm(
     val bluetooth: List<FamilySync.BtDevice> = emptyList(),
     val searchingBluetooth: Boolean = false,
     val busy: Boolean = false,
-    val error: String? = null,
+    @StringRes val error: Int? = null,
     val joined: FamilyInfo? = null,
     val sharedCount: Int = 0,
     /** 摇一摇后发现好几个家庭开着摇一摇，让用户选。 */
     val shakeChoices: List<FamilySync.Nearby> = emptyList(),
     /** 摇一摇申请已发出，正在等谁同意。 */
-    val waitingFor: String? = null,
-    val shakeError: String? = null,
+    val waitingFor: FamilySync.Nearby? = null,
+    @StringRes val shakeError: Int? = null,
 )
 
 data class JoinUi(val form: JoinForm = JoinForm(), val inviting: List<FamilySync.Nearby> = emptyList()) {
@@ -111,6 +115,14 @@ data class JoinUi(val form: JoinForm = JoinForm(), val inviting: List<FamilySync
 class JoinViewModel(private val c: AppContainer) : ViewModel() {
     private val form = MutableStateFlow(JoinForm())
     private var bluetoothJob: Job? = null
+
+    init {
+        // 已经设过称呼的直接填好
+        viewModelScope.launch {
+            val name = c.family.current().myName
+            form.update { if (it.name.isEmpty()) it.copy(name = name.take(8)) else it }
+        }
+    }
 
     val state: StateFlow<JoinUi> = combine(form, c.sync.nearby, c.family.prefs) { f, near, p ->
         JoinUi(f, near.values.filter { it.inviting && it.familyId != p.family?.id }.sortedBy { it.familyName })
@@ -146,12 +158,12 @@ class JoinViewModel(private val c: AppContainer) : ViewModel() {
         val f = form.value
         if (f.busy || f.joined != null) return
         if (f.name.isBlank()) {
-            form.update { it.copy(shakeError = "先填写你在家里的称呼，再摇一摇") }
+            form.update { it.copy(shakeError = R.string.join_shake_need_name) }
             return
         }
         val open = c.sync.nearby.value.values.filter { it.shaking }.distinctBy { it.familyId }
         when (open.size) {
-            0 -> form.update { it.copy(shakeError = "附近没有开启摇一摇的家庭：请家人在 家庭 → 邀请家人 里打开「摇一摇加入」，并连同一个 Wi-Fi") }
+            0 -> form.update { it.copy(shakeError = R.string.join_shake_none) }
             1 -> knock(open.first())
             else -> form.update { it.copy(shakeChoices = open, shakeError = null) }
         }
@@ -160,7 +172,7 @@ class JoinViewModel(private val c: AppContainer) : ViewModel() {
     fun knock(target: FamilySync.Nearby) {
         val name = form.value.name.trim()
         viewModelScope.launch {
-            form.update { it.copy(busy = true, shakeError = null, shakeChoices = emptyList(), waitingFor = "${target.familyName} 的${target.memberName}") }
+            form.update { it.copy(busy = true, shakeError = null, shakeChoices = emptyList(), waitingFor = target) }
             val shared = c.items.activeItems().size
             val result = c.sync.knock(target, name)
             form.update { it.copy(waitingFor = null) }
@@ -195,10 +207,11 @@ class JoinViewModel(private val c: AppContainer) : ViewModel() {
     private fun finish(result: JoinResult, shared: Int, bluetooth: Boolean, viaShake: Boolean = false) = form.update {
         if (result is JoinResult.Joined) return@update it.copy(busy = false, joined = result.family, sharedCount = shared)
         val message = when (result) {
-            JoinResult.WrongCode -> "邀请码不对，再和家人核对一下（输错 5 次会换新邀请码）"
-            JoinResult.NoInvite -> if (viaShake) "对方已经关闭了摇一摇" else "对方没有打开「邀请家人」页面"
-            JoinResult.Declined -> "对方没有同意，或者 1 分钟内没有回应"
-            else -> if (bluetooth) "蓝牙连不上：请确认家人打开了鲜记的邀请页，并且两台手机离得不远" else "连不上：请确认两台手机连的是同一个 Wi-Fi，也可以换蓝牙试试"
+            JoinResult.WrongCode -> R.string.join_error_wrong_code
+            JoinResult.NoInvite -> if (viaShake) R.string.join_error_shake_closed else R.string.join_error_no_invite
+            JoinResult.Declined -> R.string.join_error_declined
+            JoinResult.NeedsUpgrade -> R.string.join_error_upgrade
+            else -> if (bluetooth) R.string.join_error_bluetooth else R.string.join_error_wifi
         }
         if (viaShake) it.copy(busy = false, shakeError = message) else it.copy(busy = false, error = message)
     }
@@ -239,7 +252,7 @@ fun JoinScreen(onBack: () -> Unit, onDone: () -> Unit) {
     }
 
     Column(Modifier.fillMaxSize().background(c.ground).imePadding()) {
-        BackHeader("加入家庭", onBack)
+        BackHeader(stringResource(R.string.join_title), onBack)
         val joined = f.joined
         if (joined != null) {
             Joined(joined, f.sharedCount, onDone)
@@ -250,46 +263,46 @@ fun JoinScreen(onBack: () -> Unit, onDone: () -> Unit) {
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             XCard(spacing = 6.dp) {
-                FieldLabel("你在家里的称呼")
-                TextInput(f.name, vm::setName, "比如：妈妈、小雨", "称呼")
+                FieldLabel(stringResource(R.string.my_name_label))
+                TextInput(f.name, vm::setName, stringResource(R.string.my_name_hint), stringResource(R.string.my_name))
             }
 
             ShakeEffect(enabled = !f.busy) { vm.shake() }
             ShakeCard(f, onTap = vm::shake, onChoose = vm::knock)
 
             XCard(spacing = 8.dp) {
-                FieldLabel("选择家人的手机")
-                Text("家人要先打开 家庭 → 邀请家人", fontSize = 13.sp, color = c.textMuted)
+                FieldLabel(stringResource(R.string.join_pick_phone))
+                Text(stringResource(R.string.join_pick_phone_hint), fontSize = 13.sp, color = c.textMuted)
 
-                Text("同一个 Wi-Fi", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = c.textSoft, modifier = Modifier.padding(top = 4.dp))
+                Text(stringResource(R.string.join_same_wifi), fontSize = 13.sp, fontWeight = FontWeight.Bold, color = c.textSoft, modifier = Modifier.padding(top = 4.dp))
                 if (state.inviting.isEmpty()) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(vertical = 6.dp)) {
                         CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp, color = c.accent)
-                        Text("正在寻找…", fontSize = 14.sp, color = c.textMuted)
+                        Text(stringResource(R.string.join_looking), fontSize = 14.sp, color = c.textMuted)
                     }
                 } else {
                     state.inviting.forEach { n ->
-                        Choice("${n.familyName} · ${n.memberName}的手机", f.target == JoinTarget.Wifi(n.key)) { vm.select(JoinTarget.Wifi(n.key)) }
+                        Choice(stringResource(R.string.join_phone_of, n.familyName, n.memberName), f.target == JoinTarget.Wifi(n.key)) { vm.select(JoinTarget.Wifi(n.key)) }
                     }
                 }
 
                 XDivider(Modifier.padding(vertical = 4.dp))
-                Text("蓝牙", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = c.textSoft)
+                Text(stringResource(R.string.bluetooth), fontSize = 13.sp, fontWeight = FontWeight.Bold, color = c.textSoft)
                 if (f.bluetooth.isEmpty() && !f.searchingBluetooth) {
-                    SecondaryButton("搜索蓝牙设备", startBluetooth, Modifier.fillMaxWidth(), enabled = vm.sync.hasBluetooth, icon = XjIcons.Search)
+                    SecondaryButton(stringResource(R.string.join_search_bt), startBluetooth, Modifier.fillMaxWidth(), enabled = vm.sync.hasBluetooth, icon = XjIcons.Search)
                 } else {
-                    Text("选家人邀请页上写的手机名", fontSize = 13.sp, color = c.textMuted)
+                    Text(stringResource(R.string.join_pick_bt_hint), fontSize = 13.sp, color = c.textMuted)
                     f.bluetooth.forEach { d ->
-                        Choice(if (d.paired) "${d.name}（已配对）" else d.name, f.target == JoinTarget.Bluetooth(d.address)) { vm.select(JoinTarget.Bluetooth(d.address)) }
+                        Choice(if (d.paired) stringResource(R.string.join_bt_paired, d.name) else d.name, f.target == JoinTarget.Bluetooth(d.address)) { vm.select(JoinTarget.Bluetooth(d.address)) }
                     }
                     if (f.searchingBluetooth) {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(vertical = 6.dp)) {
                             CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp, color = c.accent)
-                            Text("正在搜索蓝牙设备…", fontSize = 14.sp, color = c.textMuted)
+                            Text(stringResource(R.string.join_searching_bt), fontSize = 14.sp, color = c.textMuted)
                         }
                     } else {
                         Text(
-                            "重新搜索",
+                            stringResource(R.string.join_search_again),
                             Modifier.clickable(role = Role.Button, onClick = startBluetooth).padding(vertical = 10.dp),
                             color = c.link,
                             fontSize = 14.sp,
@@ -299,7 +312,7 @@ fun JoinScreen(onBack: () -> Unit, onDone: () -> Unit) {
                 }
 
                 XDivider(Modifier.padding(vertical = 4.dp))
-                Choice("都找不到？手动输入地址", f.target == JoinTarget.Manual) { vm.select(JoinTarget.Manual) }
+                Choice(stringResource(R.string.join_manual), f.target == JoinTarget.Manual) { vm.select(JoinTarget.Manual) }
                 if (f.target == JoinTarget.Manual) {
                     // 选中后直接把光标放进地址框，框会自动滚到键盘上方
                     val focus = remember { FocusRequester() }
@@ -307,8 +320,8 @@ fun JoinScreen(onBack: () -> Unit, onDone: () -> Unit) {
                     TextInput(
                         f.manualAddress,
                         vm::setManual,
-                        "家人邀请页最下面的地址，如 192.168.1.23",
-                        "地址",
+                        stringResource(R.string.join_address_hint),
+                        stringResource(R.string.join_address),
                         KeyboardType.Decimal,
                         Modifier.focusRequester(focus),
                     )
@@ -316,7 +329,8 @@ fun JoinScreen(onBack: () -> Unit, onDone: () -> Unit) {
             }
 
             XCard(spacing = 6.dp) {
-                FieldLabel("邀请码")
+                val codeLabel = stringResource(R.string.join_code)
+                FieldLabel(codeLabel)
                 BasicTextField(
                     value = f.code,
                     onValueChange = vm::setCode,
@@ -325,19 +339,19 @@ fun JoinScreen(onBack: () -> Unit, onDone: () -> Unit) {
                     textStyle = TextStyle(fontSize = 28.sp, fontWeight = FontWeight.Bold, color = c.text, textAlign = TextAlign.Center, letterSpacing = 12.sp),
                     cursorBrush = SolidColor(c.primary),
                     modifier = Modifier.fillMaxWidth().height(60.dp).clip(RoundedCornerShape(12.dp)).background(c.field)
-                        .semantics { contentDescription = "邀请码" },
+                        .semantics { contentDescription = codeLabel },
                     decorationBox = { inner ->
                         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                            if (f.code.isEmpty()) Text("6 位数字", color = c.textMuted, fontSize = 18.sp)
+                            if (f.code.isEmpty()) Text(stringResource(R.string.join_code_hint), color = c.textMuted, fontSize = 18.sp)
                             inner()
                         }
                     },
                 )
-                f.error?.let { Text(it, fontSize = 14.sp, color = c.expiredFg) }
+                f.error?.let { Text(stringResource(it), fontSize = 14.sp, color = c.expiredFg) }
             }
         }
         BottomActionBar {
-            PrimaryButton(if (f.busy) "正在加入…" else "加入", vm::join, Modifier.weight(1f), enabled = state.canJoin)
+            PrimaryButton(stringResource(if (f.busy) R.string.join_joining else R.string.join_button), vm::join, Modifier.weight(1f), enabled = state.canJoin)
         }
     }
 }
@@ -350,28 +364,28 @@ private fun ShakeCard(f: JoinForm, onTap: () -> Unit, onChoose: (FamilySync.Near
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             IconBadge(XjIcons.Shake, background = c.tint, tint = c.accent, size = 52.dp)
             Column(Modifier.weight(1f)) {
-                Text("摇一摇加入", fontSize = 17.sp, fontWeight = FontWeight.Bold, color = c.text)
-                Text("家人打开「摇一摇加入」后，摇一摇手机就能申请，对方同意即可加入", fontSize = 13.sp, color = c.textMuted)
+                Text(stringResource(R.string.invite_shake), fontSize = 17.sp, fontWeight = FontWeight.Bold, color = c.text)
+                Text(stringResource(R.string.join_shake_text), fontSize = 13.sp, color = c.textMuted)
             }
         }
         when {
             f.waitingFor != null -> Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp, color = c.accent)
-                Text("已发出申请，等待${f.waitingFor}同意…", fontSize = 14.sp, color = c.textSoft)
+                Text(stringResource(R.string.join_shake_waiting, f.waitingFor.familyName, f.waitingFor.memberName), fontSize = 14.sp, color = c.textSoft)
             }
             f.shakeChoices.isNotEmpty() -> {
-                Text("附近有几个家庭开着摇一摇，选你要加入的：", fontSize = 13.sp, color = c.textMuted)
-                f.shakeChoices.forEach { n -> Choice("${n.familyName} · ${n.memberName}的手机", false) { onChoose(n) } }
+                Text(stringResource(R.string.join_shake_choose), fontSize = 13.sp, color = c.textMuted)
+                f.shakeChoices.forEach { n -> Choice(stringResource(R.string.join_phone_of, n.familyName, n.memberName), false) { onChoose(n) } }
             }
             else -> Text(
-                "摇不动？点这里",
+                stringResource(R.string.join_shake_tap),
                 Modifier.clickable(role = Role.Button, onClick = onTap).padding(vertical = 6.dp),
                 color = c.link,
                 fontSize = 14.sp,
                 fontWeight = FontWeight.Bold,
             )
         }
-        f.shakeError?.let { Text(it, fontSize = 14.sp, color = c.expiredFg) }
+        f.shakeError?.let { Text(stringResource(it), fontSize = 14.sp, color = c.expiredFg) }
     }
 }
 
@@ -425,11 +439,11 @@ private fun Joined(family: FamilyInfo, sharedCount: Int, onDone: () -> Unit) {
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         IconBadge(XjIcons.Check, background = c.primary, tint = c.onPrimary, size = 80.dp)
-        Text("你已加入「${family.name}」", fontSize = 24.sp, fontWeight = FontWeight.Bold, color = c.text, textAlign = TextAlign.Center)
-        Text("邀请你的家人已经收到通知，其他家人打开鲜记时也会收到", fontSize = 15.sp, color = c.textMuted, textAlign = TextAlign.Center)
+        Text(stringResource(R.string.join_done_title, family.name), fontSize = 24.sp, fontWeight = FontWeight.Bold, color = c.text, textAlign = TextAlign.Center)
+        Text(stringResource(R.string.join_done_text), fontSize = 15.sp, color = c.textMuted, textAlign = TextAlign.Center)
         if (sharedCount > 0) {
-            Text("你手机上的 $sharedCount 件物品也已经和家人共享", fontSize = 15.sp, color = c.textMuted, textAlign = TextAlign.Center)
+            Text(pluralStringResource(R.plurals.join_done_shared, sharedCount, sharedCount), fontSize = 15.sp, color = c.textMuted, textAlign = TextAlign.Center)
         }
-        PrimaryButton("开始使用", onDone, Modifier.fillMaxWidth().padding(top = 12.dp))
+        PrimaryButton(stringResource(R.string.join_done_button), onDone, Modifier.fillMaxWidth().padding(top = 12.dp))
     }
 }

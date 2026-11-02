@@ -14,6 +14,7 @@ import java.time.LocalDate
  * - XIANJI_HARNESS=host：电脑这边建家庭「测试之家」，邀请码 246810，模拟器手动输入地址 10.0.2.2 加入；
  * - XIANJI_HARNESS=join：电脑去加入模拟器的家庭，需要 XIANJI_TARGET（如 127.0.0.1:47392）和 XIANJI_CODE；
  * - XIANJI_HARNESS=knock：电脑「摇一摇」申请加入模拟器的家庭（模拟器要打开摇一摇），加入后 @ 主人发消息。
+ * - XIANJI_HARNESS=likes：同 host，另外带一件妈妈吃完的东西，模拟器标成吃完的东西妈妈会自动点赞。
  * 结果写到 XIANJI_REPORT 指定的文件。
  */
 class DesktopPeerHarness {
@@ -38,6 +39,35 @@ class DesktopPeerHarness {
                 val deadline = System.currentTimeMillis() + 8 * 60_000
                 while (System.currentTimeMillis() < deadline && !File(report.path + ".stop").exists()) {
                     Thread.sleep(2_000)
+                    dump(mom)
+                }
+                server.close()
+            }
+            "likes" -> {
+                // 点赞联调：和 host 一样建「测试之家」（邀请码 246810），妈妈带一件她喝完的牛奶，模拟器里可以给她点赞；
+                // 模拟器那边标成吃完的东西，妈妈过几秒自动点赞。模拟器发现不了电脑，设了 XIANJI_TARGET（adb forward 过的地址）
+                // 时妈妈每轮主动连过去同步一次
+                val mom = FakePhone("妈妈").apply {
+                    createFamily("测试之家")
+                    addItem("妈妈喝完的牛奶", expiryEpochDay = today + 2)
+                    update("妈妈喝完的牛奶") { it.copy(status = "USED", handledBy = "妈妈", handledById = memberId, handledAt = System.currentTimeMillis()) }
+                }
+                mom.peer.startInvite("246810")
+                val server = ServerSocket(FamilySync.DEFAULT_PORT, 50, InetAddress.getLoopbackAddress())
+                mom.listen(server)
+                log("likes host ready on ${server.localPort}, code 246810")
+                val target = System.getenv("XIANJI_TARGET")?.split(":")?.let { (h, p) -> InetSocketAddress(h, p.toInt()) }
+                val deadline = System.currentTimeMillis() + 10 * 60_000
+                while (System.currentTimeMillis() < deadline && !File(report.path + ".stop").exists()) {
+                    Thread.sleep(2_000)
+                    for (item in mom.items.values.toList()) {
+                        val byOther = item.status == "USED" && item.handledBy != null && item.handledById != mom.memberId
+                        if (byOther && (item.uid to mom.memberId) !in mom.likes) {
+                            mom.like(item.uid)
+                            log("mom liked ${item.name}")
+                        }
+                    }
+                    if (target != null) mom.peer.sync { connect(target) }
                     dump(mom)
                 }
                 server.close()
@@ -122,6 +152,8 @@ class DesktopPeerHarness {
             appendLine("photos=${phone.photos.keys}")
             phone.messages.values.sortedBy { it.createdAt }.forEach { appendLine("msg ${it.authorName}: ${it.text} mentions=${it.mentions.size}") }
             appendLine("mentionedMe=${phone.mentionedMe}")
+            phone.likes.values.forEach { appendLine("like ${it.memberName} -> ${phone.items[it.itemUid]?.name} liked=${it.liked}") }
+            appendLine("likedMe=${phone.likedMe}")
         }
         File(report.path + ".state").writeText(text)
     }

@@ -15,6 +15,8 @@ datastore = "1.1.1"
 coil = "2.7.0"
 kotlinxSerialization = "1.7.3"
 junit = "4.13.2"
+# 单元测试里在电脑上跑 SQLite，测数据库升级
+sqliteJdbc = "3.41.2.2"
 
 [libraries]
 androidx-core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = "coreKtx" }
@@ -40,6 +42,7 @@ mlkit-text-chinese = { group = "com.google.mlkit", name = "text-recognition-chin
 coil-compose = { group = "io.coil-kt", name = "coil-compose", version.ref = "coil" }
 kotlinx-serialization-json = { group = "org.jetbrains.kotlinx", name = "kotlinx-serialization-json", version.ref = "kotlinxSerialization" }
 junit = { group = "junit", name = "junit", version.ref = "junit" }
+sqlite-jdbc = { group = "org.xerial", name = "sqlite-jdbc", version.ref = "sqliteJdbc" }
 
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }

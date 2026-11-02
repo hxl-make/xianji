@@ -31,6 +31,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -40,11 +43,13 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import com.xianji.app.AppContainer
+import com.xianji.app.R
 import com.xianji.app.data.ChatMessage
 import com.xianji.app.data.FamilyPrefs
 import com.xianji.app.data.Member
 import com.xianji.app.data.ReminderLog
 import com.xianji.app.domain.Fmt
+import com.xianji.app.reminder.ReminderTexts
 import com.xianji.app.sync.FamilySync
 import com.xianji.app.ui.appViewModel
 import com.xianji.app.ui.components.CircleIconButton
@@ -55,14 +60,15 @@ import com.xianji.app.ui.components.SectionTitle
 import com.xianji.app.ui.components.TitleHeader
 import com.xianji.app.ui.components.XCard
 import com.xianji.app.ui.components.XDivider
+import com.xianji.app.ui.res
 import com.xianji.app.ui.theme.Xj
 import com.xianji.app.ui.theme.XjIcons
+import java.time.LocalDate
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
-import java.time.LocalDate
 
 data class FamilyUi(
     val loaded: Boolean = false,
@@ -105,13 +111,13 @@ fun FamilyScreen(onInvite: () -> Unit, onJoin: () -> Unit, onChat: () -> Unit) {
     val c = Xj.colors
 
     Column(Modifier.fillMaxSize().background(c.ground)) {
-        TitleHeader("家庭") {
+        TitleHeader(stringResource(R.string.tab_family)) {
             if (family != null) {
-                CircleIconButton(XjIcons.UserPlus, "邀请家人", onInvite)
+                CircleIconButton(XjIcons.UserPlus, stringResource(R.string.family_invite), onInvite)
                 Box {
-                    CircleIconButton(XjIcons.More, "更多", { menuOpen = true })
+                    CircleIconButton(XjIcons.More, stringResource(R.string.more), { menuOpen = true })
                     DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
-                        DropdownMenuItem(text = { Text("退出家庭") }, onClick = { menuOpen = false; leaving = true })
+                        DropdownMenuItem(text = { Text(stringResource(R.string.family_leave)) }, onClick = { menuOpen = false; leaving = true })
                     }
                 }
             }
@@ -134,14 +140,14 @@ fun FamilyScreen(onInvite: () -> Unit, onJoin: () -> Unit, onChat: () -> Unit) {
         }
     }
 
-    if (creating) CreateDialog(onDismiss = { creating = false }, onCreate = { name, me -> vm.create(name, me); creating = false })
+    if (creating) CreateDialog(state.prefs.myName, onDismiss = { creating = false }, onCreate = { name, me -> vm.create(name, me); creating = false })
     if (leaving && family != null) {
         AlertDialog(
             onDismissRequest = { leaving = false },
-            title = { Text("退出「${family.name}」？") },
-            text = { Text("退出后不再和家人同步，你手机上的物品会保留。") },
-            confirmButton = { TextButton(onClick = { leaving = false; vm.leave() }) { Text("退出", color = c.danger) } },
-            dismissButton = { TextButton(onClick = { leaving = false }) { Text("取消") } },
+            title = { Text(stringResource(R.string.family_leave_title, family.name)) },
+            text = { Text(stringResource(R.string.family_leave_text)) },
+            confirmButton = { TextButton(onClick = { leaving = false; vm.leave() }) { Text(stringResource(R.string.family_leave_confirm), color = c.danger) } },
+            dismissButton = { TextButton(onClick = { leaving = false }) { Text(stringResource(R.string.cancel)) } },
         )
     }
 }
@@ -152,19 +158,19 @@ private fun NoFamily(onCreate: () -> Unit, onJoin: () -> Unit) {
     XCard(spacing = 14.dp) {
         Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
             IconBadge(XjIcons.Users, background = c.tint, tint = c.accent, size = 64.dp)
-            Text("和家人一起管理", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = c.text)
+            Text(stringResource(R.string.family_intro_title), fontSize = 20.sp, fontWeight = FontWeight.Bold, color = c.text)
             Text(
-                "邀请家人加入后，大家看到同一份物品清单，\n快过期时每个人都会收到提醒",
+                stringResource(R.string.family_intro_text),
                 fontSize = 14.sp,
                 color = c.textMuted,
                 textAlign = TextAlign.Center,
             )
         }
-        Feature(XjIcons.Users, "同一个 Wi-Fi 自动同步", "家人打开鲜记时，互相同步物品和照片")
-        Feature(XjIcons.Share, "没有 Wi-Fi 时用蓝牙", "在蓝牙列表里选家人的手机，也能同步")
-        Feature(XjIcons.Bell, "有人加入，全家都收到通知", "例如「小雨 加入了“我们家”」")
-        PrimaryButton("创建家庭", onCreate, Modifier.fillMaxWidth(), icon = XjIcons.Plus)
-        SecondaryButton("加入家人的家庭", onJoin, Modifier.fillMaxWidth())
+        Feature(XjIcons.Users, stringResource(R.string.family_feature_wifi_title), stringResource(R.string.family_feature_wifi_text))
+        Feature(XjIcons.Share, stringResource(R.string.family_feature_bt_title), stringResource(R.string.family_feature_bt_text))
+        Feature(XjIcons.Bell, stringResource(R.string.family_feature_join_title), stringResource(R.string.family_feature_join_text))
+        PrimaryButton(stringResource(R.string.family_create), onCreate, Modifier.fillMaxWidth(), icon = XjIcons.Plus)
+        SecondaryButton(stringResource(R.string.family_join), onJoin, Modifier.fillMaxWidth())
     }
 }
 
@@ -183,6 +189,8 @@ private fun Feature(icon: ImageVector, title: String, body: String) {
 @Composable
 private fun Banner(log: ReminderLog, onClose: () -> Unit) {
     val c = Xj.colors
+    val context = LocalContext.current
+    val texts = remember(context) { ReminderTexts(context) }
     Row(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(c.tint).padding(start = 12.dp, top = 10.dp, bottom = 10.dp, end = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -190,10 +198,10 @@ private fun Banner(log: ReminderLog, onClose: () -> Unit) {
     ) {
         IconBadge(XjIcons.Users, background = c.primary, tint = c.onPrimary, size = 40.dp)
         Column(Modifier.weight(1f)) {
-            Text(log.title, fontSize = 15.sp, fontWeight = FontWeight.Bold, color = c.text)
-            Text(log.body, fontSize = 13.sp, color = c.textSoft)
+            Text(texts.title(log), fontSize = 15.sp, fontWeight = FontWeight.Bold, color = c.text)
+            Text(texts.body(log), fontSize = 13.sp, color = c.textSoft)
         }
-        CircleIconButton(XjIcons.Close, "关闭", onClose, background = Color.Transparent, tint = c.textSoft, iconSize = 18.dp)
+        CircleIconButton(XjIcons.Close, stringResource(R.string.close), onClose, background = Color.Transparent, tint = c.textSoft, iconSize = 18.dp)
     }
 }
 
@@ -205,13 +213,18 @@ private fun FamilyCard(state: FamilyUi, onInvite: () -> Unit, onSync: () -> Unit
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text(family.name, fontSize = 22.sp, fontWeight = FontWeight.Bold, color = c.text)
-                Text("${state.members.size} 位成员 · ${state.itemCount} 件物品", fontSize = 14.sp, color = c.textMuted)
+                Text(
+                    pluralStringResource(R.plurals.family_member_count, state.members.size, state.members.size) + " · " +
+                        pluralStringResource(R.plurals.family_item_count, state.itemCount, state.itemCount),
+                    fontSize = 14.sp,
+                    color = c.textMuted,
+                )
             }
-            AvatarStack(state.members.map { Triple(it.name, it.id, it.id == state.prefs.myId) })
+            AvatarStack(state.members.map { it.toAvatarPerson(state.prefs.myId) })
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            PrimaryButton("邀请家人", onInvite, Modifier.weight(1f), icon = XjIcons.Plus)
-            SecondaryButton(if (state.syncing) "同步中…" else "立即同步", onSync, Modifier.weight(1f), enabled = !state.syncing)
+            PrimaryButton(stringResource(R.string.family_invite), onInvite, Modifier.weight(1f), icon = XjIcons.Plus)
+            SecondaryButton(stringResource(if (state.syncing) R.string.family_syncing else R.string.family_sync_now), onSync, Modifier.weight(1f), enabled = !state.syncing)
         }
     }
 }
@@ -227,9 +240,12 @@ private fun ChatEntry(state: FamilyUi, onChat: () -> Unit) {
     ) {
         IconBadge(XjIcons.Chat, background = c.primary, tint = c.onPrimary, size = 44.dp)
         Column(Modifier.weight(1f)) {
-            Text("家庭群", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = c.text)
+            Text(stringResource(R.string.family_chat), fontSize = 16.sp, fontWeight = FontWeight.Bold, color = c.text)
             Text(
-                latest?.let { "${if (it.authorId == state.prefs.myId) "我" else it.authorName}：${it.text}" } ?: "还没有消息，和家人打个招呼吧",
+                latest?.let {
+                    val author = if (it.authorId == state.prefs.myId) stringResource(R.string.me) else it.authorName
+                    stringResource(R.string.notify_message_line, author, it.text)
+                } ?: stringResource(R.string.family_chat_empty),
                 fontSize = 14.sp,
                 color = if (state.unreadChat > 0) c.text else c.textMuted,
                 maxLines = 1,
@@ -258,7 +274,11 @@ private fun SyncStatus(state: FamilyUi) {
             IconBadge(XjIcons.Share, background = if (state.online.isEmpty()) c.control else c.freshBg, tint = if (state.online.isEmpty()) c.textMuted else c.freshFg)
             Column(Modifier.weight(1f)) {
                 Text(
-                    if (state.online.isEmpty()) "附近没有家人在线" else "在线：${state.online.joinToString("、")}",
+                    if (state.online.isEmpty()) {
+                        stringResource(R.string.family_nobody_online)
+                    } else {
+                        stringResource(R.string.family_online, state.online.joinToString(stringResource(R.string.name_separator)))
+                    },
                     fontSize = 15.sp,
                     fontWeight = FontWeight.Bold,
                     color = c.text,
@@ -266,9 +286,11 @@ private fun SyncStatus(state: FamilyUi) {
                 val last = state.lastSync
                 Text(
                     if (last != null) {
-                        "${Fmt.stamp(last.at, today)} 和${last.peerName}同步了（${if (last.bluetooth) "蓝牙" else "Wi-Fi"}）"
+                        val via = stringResource(if (last.bluetooth) R.string.bluetooth else R.string.wifi)
+                        val peer = last.peerName ?: stringResource(R.string.family_member_fallback)
+                        stringResource(R.string.family_last_sync, Fmt.stamp(res(), last.at, today), peer, via)
                     } else {
-                        "家人打开鲜记、连同一个 Wi-Fi 或开着蓝牙时会自动同步"
+                        stringResource(R.string.family_sync_hint)
                     },
                     fontSize = 13.sp,
                     color = c.textMuted,
@@ -285,21 +307,21 @@ private fun Members(state: FamilyUi) {
     val today = LocalDate.now()
     val ownerId = state.prefs.family?.ownerId
     Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(c.surface).padding(horizontal = 14.dp, vertical = 6.dp)) {
-        SectionTitle("成员", Modifier.padding(top = 8.dp, bottom = 4.dp).padding(horizontal = 0.dp), state.members.size)
+        SectionTitle(stringResource(R.string.family_members), Modifier.padding(top = 8.dp, bottom = 4.dp).padding(horizontal = 0.dp), state.members.size)
         state.members.forEachIndexed { index, m ->
             if (index > 0) XDivider(Modifier.padding(start = 56.dp))
             val isMe = m.id == state.prefs.myId
             val isNew = today.toEpochDay() - Fmt.dateOf(m.joinedAt).toEpochDay() <= 3 && m.id != ownerId
             Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                MemberAvatar(m.name, m.id, isMe)
+                MemberAvatar(m.name, m.id, isMe, avatar = m.avatar)
                 Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(if (isMe) "${m.name}（我）" else m.name, fontSize = 15.sp, fontWeight = FontWeight.Medium, color = c.text)
+                    Text(if (isMe) stringResource(R.string.family_member_me, m.name) else m.name, fontSize = 15.sp, fontWeight = FontWeight.Medium, color = c.text)
                     when {
-                        m.id == ownerId -> Tag("创建者")
-                        isNew -> Tag("新成员")
+                        m.id == ownerId -> Tag(stringResource(R.string.family_owner))
+                        isNew -> Tag(stringResource(R.string.family_new_member))
                     }
                 }
-                Text("${Fmt.shortDate(Fmt.dateOf(m.joinedAt), today)}加入", fontSize = 13.sp, color = c.textMuted)
+                Text(stringResource(R.string.family_joined_on, Fmt.shortDate(res(), Fmt.dateOf(m.joinedAt), today)), fontSize = 13.sp, color = c.textMuted)
             }
         }
     }
@@ -318,27 +340,28 @@ private fun Tag(text: String) {
 }
 
 @Composable
-private fun CreateDialog(onDismiss: () -> Unit, onCreate: (String, String) -> Unit) {
-    var name by remember { mutableStateOf("我们家") }
-    var me by remember { mutableStateOf("") }
+private fun CreateDialog(myName: String, onDismiss: () -> Unit, onCreate: (String, String) -> Unit) {
+    val defaultName = stringResource(R.string.family_default_name)
+    var name by remember { mutableStateOf(defaultName) }
+    var me by remember { mutableStateOf(myName) }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("创建家庭") },
+        title = { Text(stringResource(R.string.family_create)) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                OutlinedTextField(value = name, onValueChange = { name = it.take(12) }, label = { Text("家庭名称") }, singleLine = true)
+                OutlinedTextField(value = name, onValueChange = { name = it.take(12) }, label = { Text(stringResource(R.string.family_name_label)) }, singleLine = true)
                 OutlinedTextField(
                     value = me,
                     onValueChange = { me = it.take(8) },
-                    label = { Text("你在家里的称呼") },
-                    placeholder = { Text("比如：爸爸、妈妈") },
+                    label = { Text(stringResource(R.string.my_name_label)) },
+                    placeholder = { Text(stringResource(R.string.my_name_hint)) },
                     singleLine = true,
                 )
             }
         },
         confirmButton = {
-            TextButton(onClick = { onCreate(name.ifBlank { "我们家" }, me) }, enabled = me.isNotBlank()) { Text("创建") }
+            TextButton(onClick = { onCreate(name.ifBlank { defaultName }, me) }, enabled = me.isNotBlank()) { Text(stringResource(R.string.create)) }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("取消") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
     )
 }

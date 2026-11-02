@@ -39,6 +39,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -49,6 +50,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
+import com.xianji.app.R
 import com.xianji.app.data.Category
 import com.xianji.app.domain.Freshness
 import com.xianji.app.ui.theme.Xj
@@ -251,7 +253,7 @@ fun TitleHeader(title: String, actions: @Composable RowScope.() -> Unit = {}) {
 fun BackHeader(title: String, onBack: () -> Unit, divider: Boolean = true, actions: @Composable RowScope.() -> Unit = {}) {
     Column(Modifier.fillMaxWidth().background(Xj.colors.surface).statusBarsPadding()) {
         Row(Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            CircleIconButton(XjIcons.Back, "返回", onBack, background = Color.Transparent, size = 48.dp, iconSize = 24.dp)
+            CircleIconButton(XjIcons.Back, stringResource(R.string.back), onBack, background = Color.Transparent, size = 48.dp, iconSize = 24.dp)
             Text(
                 title,
                 Modifier.weight(1f).padding(start = 4.dp).semantics { heading() },
@@ -307,6 +309,8 @@ fun InfoRow(
     subtitle: String? = null,
     value: String? = null,
     onClick: (() -> Unit)? = null,
+    /** 删除数据这类操作：标题和图标用红色。 */
+    danger: Boolean = false,
     trailing: @Composable (() -> Unit)? = null,
 ) {
     val c = Xj.colors
@@ -317,9 +321,9 @@ fun InfoRow(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        IconBadge(icon)
+        if (danger) IconBadge(icon, tint = c.danger) else IconBadge(icon)
         Column(Modifier.weight(1f)) {
-            Text(title, fontSize = 15.sp, color = c.text)
+            Text(title, fontSize = 15.sp, color = if (danger) c.danger else c.text)
             if (subtitle != null) Text(subtitle, fontSize = 13.sp, color = c.textMuted)
         }
         if (value != null) Text(value, fontSize = 15.sp, color = c.textMuted, textAlign = TextAlign.End)

@@ -33,9 +33,18 @@ interface SyncStore {
     suspend fun allMembers(): List<MemberDto>
     /** 合并成员，返回这次新出现的成员。 */
     suspend fun mergeMembers(remote: List<MemberDto>): List<MemberDto>
+    /** 成员头像里本机还没有的照片文件名。 */
+    suspend fun missingAvatars(): List<String>
     suspend fun allMessages(): List<MessageDto>
     /** 合并家庭群消息，返回这次新收到的消息。 */
     suspend fun mergeMessages(remote: List<MessageDto>): List<MessageDto>
+    /** 手动设置的家庭人数；没设置过为空。 */
+    suspend fun household(): HouseholdDto? = null
+    /** 合并家人发来的家庭人数（旧版本不发，为空）。 */
+    suspend fun mergeHousehold(remote: HouseholdDto?) {}
+    suspend fun allLikes(): List<LikeDto> = emptyList()
+    /** 合并家人点的赞，返回这次新点上的赞（取消的不算）。 */
+    suspend fun mergeLikes(remote: List<LikeDto>): List<LikeDto> = emptyList()
     fun readPhoto(name: String): ByteArray?
     fun writePhoto(name: String, bytes: ByteArray)
 }
@@ -51,6 +60,8 @@ interface SyncHost {
     suspend fun onMembersJoined(family: FamilyInfo, members: List<MemberDto>)
     /** 收到家人发的新消息（被 @ 时要提醒）。 */
     suspend fun onNewMessages(family: FamilyInfo, me: MemberDto, messages: List<MessageDto>)
+    /** 收到家人新点的赞（给自己吃完的东西点的要提醒）。 */
+    suspend fun onNewLikes(me: MemberDto, likes: List<LikeDto>) {}
     /** 有人摇一摇申请加入，问主人同不同意。 */
     suspend fun approveJoin(family: FamilyInfo, member: MemberDto): Boolean
     suspend fun onSynced(peer: MemberDto?, peerId: String)
@@ -61,6 +72,8 @@ sealed interface JoinResult {
     data object WrongCode : JoinResult
     data object NoInvite : JoinResult
     data object Declined : JoinResult
+    /** 两边版本不一样（有一边是 1.3 之前的），邀请码加入用不了，要两边都升级。 */
+    data object NeedsUpgrade : JoinResult
     data class Failed(val error: Throwable) : JoinResult
 }
 
@@ -68,7 +81,7 @@ sealed interface JoinResult {
  * 家人手机之间的同步协议，不关心底层是 Wi-Fi 还是蓝牙。
  *
  * 加入有两种方式：
- * - 邀请码：主人手机显示 6 位码，新成员用它证明自己；
+ * - 邀请码：主人手机显示 6 位码，双方用它做 SPAKE2（见 [Spake2]），截到数据也没法离线试码；
  * - 摇一摇（只在局域网）：主人打开摇一摇后，新成员摇手机发出申请，主人点同意才能加入。
  * 加入后主人把家庭密钥发过去。之后同步时双方都用家庭密钥派生会话密钥，
  * 不知道密钥的设备连第一条消息都解不开。双方交换成员、物品和家庭群消息，
@@ -119,33 +132,64 @@ class SyncPeer(
             else -> return@session null
         }
         val keys = SyncCrypto.newKeyPair()
-        val reply = Hello(VERSION, hello.purpose, SyncCrypto.publicKeyText(keys), nonce(), id.me.id, family.id)
+        // 邀请码加入：先占用一次尝试机会，再用当时的邀请码做 SPAKE2；没有邀请或机会用完时用一个随机码，对方必然对不上
+        val invited = if (hello.purpose == PURPOSE_JOIN && hello.pake != null) reserveAttempt() else null
+        val spake = if (hello.purpose == PURPOSE_JOIN && hello.pake != null) Spake2.Party(invited?.code ?: newCode(), client = false) else null
+        val reply = Hello(VERSION, hello.purpose, SyncCrypto.publicKeyText(keys), nonce(), id.me.id, family.id, spake?.share)
         io.write(encodePlain(reply))
         val transcript = transcript(hello, reply)
-        val salt = if (hello.purpose == PURPOSE_SYNC) SyncCrypto.decode(family.secret) else JOIN_SALT
-        val channel = Channel(io, SyncCrypto.hkdf(SyncCrypto.agree(keys.private, hello.pub), salt, transcript))
+        val ecdh = SyncCrypto.agree(keys.private, hello.pub)
 
-        if (hello.purpose != PURPOSE_SYNC) {
-            val request = channel.receive() as? JoinRequest ?: return@session null
-            val rejection = if (hello.purpose == PURPOSE_JOIN) checkCode(request, transcript) else askOwner(family, request.member)
-            if (rejection != null) {
-                channel.send(Reject(rejection))
-                return@session null
+        when (hello.purpose) {
+            PURPOSE_JOIN -> {
+                // 1.3 之前的加入方式（邀请码的 HMAC）能被中间人离线试出邀请码，不再接受，让对方升级
+                if (spake == null) {
+                    Channel(io, joinKey(ecdh, null, transcript)).send(Reject(REJECT_UPGRADE))
+                    return@session null
+                }
+                val k = runCatching { spake.shared(hello.pake!!) }.getOrNull() ?: return@session null
+                val channel = Channel(io, joinKey(ecdh, k, transcript))
+                // 邀请码不对时双方密钥不同，这里解不开；用明文告诉对方，明文里没有任何和邀请码有关的东西
+                val request = runCatching { channel.receive() }.getOrNull() as? JoinRequest
+                if (request == null || invited == null || invite !== invited) {
+                    failedAttempt(invited)
+                    io.write(encodePlain(Reject(if (invited == null) REJECT_NO_INVITE else REJECT_WRONG_CODE)))
+                    return@session null
+                }
+                reportJoined(family, id.me, store.mergeMembers(listOf(request.member)))
+                channel.send(Welcome(family))
+                serveState(channel, family, id.me, hello.member)
             }
-            reportJoined(family, id.me, store.mergeMembers(listOf(request.member)))
-            channel.send(Welcome(family))
+            PURPOSE_KNOCK -> {
+                val channel = Channel(io, joinKey(ecdh, null, transcript))
+                val request = channel.receive() as? JoinRequest ?: return@session null
+                val rejection = askOwner(family, request.member)
+                if (rejection != null) {
+                    channel.send(Reject(rejection))
+                    return@session null
+                }
+                reportJoined(family, id.me, store.mergeMembers(listOf(request.member)))
+                channel.send(Welcome(family))
+                serveState(channel, family, id.me, hello.member)
+            }
+            else -> serveState(Channel(io, SyncCrypto.hkdf(ecdh, SyncCrypto.decode(family.secret), transcript)), family, id.me, hello.member)
         }
+    }
 
-        val theirs = channel.receive() as? State ?: return@session null
-        reportJoined(family, id.me, store.mergeMembers(theirs.members))
-        val want = store.mergeItems(theirs.items)
-        reportMessages(family, id.me, store.mergeMessages(theirs.messages))
-        channel.send(State(store.allMembers(), store.allItems(), want.take(MAX_PHOTOS), store.allMessages()))
-        val photos = channel.receive() as? Photos ?: return@session null
+    /** 加入或同步后，交换双方的数据（主人这一边）。 */
+    private suspend fun serveState(channel: Channel, family: FamilyInfo, me: MemberDto, peerId: String): String? {
+        val theirs = channel.receive() as? State ?: return null
+        reportJoined(family, me, store.mergeMembers(theirs.members))
+        val want = wanted(store.mergeItems(theirs.items))
+        reportMessages(family, me, store.mergeMessages(theirs.messages))
+        store.mergeHousehold(theirs.household)
+        reportLikes(me, store.mergeLikes(theirs.likes))
+        channel.send(State(store.allMembers(), store.allItems(), want.take(MAX_PHOTOS), store.allMessages(), store.household(), store.allLikes()))
+        val photos = channel.receive() as? Photos ?: return null
         savePhotos(photos.files)
         channel.send(Photos(readPhotos(photos.want)))
-        host.onSynced(store.allMembers().firstOrNull { it.id == hello.member }, hello.member)
-        hello.member
+        host.onSynced(store.allMembers().firstOrNull { it.id == peerId }, peerId)
+        return peerId
     }
 
     /** 主动和家人同步，成功返回对方成员 id。 */
@@ -183,18 +227,28 @@ class SyncPeer(
         session(link) { io ->
             val id = host.identity()
             val keys = SyncCrypto.newKeyPair()
-            val hello = Hello(VERSION, purpose, SyncCrypto.publicKeyText(keys), nonce(), id.me.id)
+            val spake = code?.let { Spake2.Party(it, client = true) }
+            val hello = Hello(VERSION, purpose, SyncCrypto.publicKeyText(keys), nonce(), id.me.id, pake = spake?.share)
             io.write(encodePlain(hello))
             val reply = decodePlain(io.read(MAX_HELLO)) as? Hello ?: return@session null
+            // 对方是 1.3 之前的版本，只认能被离线试码的旧做法：不把邀请码交出去，提示两边都升级
+            if (spake != null && reply.pake == null) {
+                result = JoinResult.NeedsUpgrade
+                return@session null
+            }
             val transcript = transcript(hello, reply)
-            val channel = Channel(io, SyncCrypto.hkdf(SyncCrypto.agree(keys.private, reply.pub), JOIN_SALT, transcript))
+            val k = spake?.shared(reply.pake!!)
+            val channel = Channel(io, joinKey(SyncCrypto.agree(keys.private, reply.pub), k, transcript))
             val now = clock()
-            val me = MemberDto(id.me.id, myName, joinedAt = now, updatedAt = now)
-            channel.send(JoinRequest(code?.let { proof(it, transcript) } ?: "", me))
-            when (val answer = channel.receive()) {
+            val me = id.me.copy(name = myName, joinedAt = now, updatedAt = now)
+            channel.send(JoinRequest(member = me))
+            // 邀请码不对时主人解不开我们的请求，会用明文回一个拒绝；明文只认拒绝，别的一律不信
+            val frame = io.read()
+            when (val answer = runCatching { channel.open(frame) }.getOrNull() ?: decodePlain(frame) as? Reject) {
                 is Reject -> result = when (answer.reason) {
                     REJECT_WRONG_CODE -> JoinResult.WrongCode
                     REJECT_DECLINED -> JoinResult.Declined
+                    REJECT_UPGRADE -> JoinResult.NeedsUpgrade
                     else -> JoinResult.NoInvite
                 }
                 is Welcome -> {
@@ -210,12 +264,22 @@ class SyncPeer(
         return result
     }
 
-    private fun checkCode(request: JoinRequest, transcript: ByteArray): String? {
-        val current = invite ?: return REJECT_NO_INVITE
-        if (SyncCrypto.sameText(request.proof, proof(current.code, transcript))) return null
+    /**
+     * 有人用邀请码来加入：先占用当前邀请码的一次机会，用完 5 次就不再给机会。
+     * 在握手开始时就扣，同时开很多个连接一起猜也只能猜 5 次。
+     */
+    @Synchronized
+    private fun reserveAttempt(): Invite? {
+        val current = invite ?: return null
+        if (current.attempts >= MAX_ATTEMPTS) return null
         current.attempts++
-        if (current.attempts >= MAX_ATTEMPTS) startInvite()
-        return REJECT_WRONG_CODE
+        return current
+    }
+
+    /** 猜错了：机会用完就换一个新邀请码，旧码之后即使猜对也不算。 */
+    @Synchronized
+    private fun failedAttempt(current: Invite?) {
+        if (current != null && invite === current && current.attempts >= MAX_ATTEMPTS) startInvite()
     }
 
     private suspend fun askOwner(family: FamilyInfo, member: MemberDto): String? {
@@ -229,11 +293,13 @@ class SyncPeer(
     }
 
     private suspend fun exchangeAsClient(channel: Channel, me: MemberDto, family: FamilyInfo) {
-        channel.send(State(store.allMembers(), store.allItems(), messages = store.allMessages()))
+        channel.send(State(store.allMembers(), store.allItems(), messages = store.allMessages(), household = store.household(), likes = store.allLikes()))
         val theirs = channel.receive() as? State ?: throw IOException("unexpected reply")
         reportJoined(family, me, store.mergeMembers(theirs.members))
-        val want = store.mergeItems(theirs.items)
+        val want = wanted(store.mergeItems(theirs.items))
         reportMessages(family, me, store.mergeMessages(theirs.messages))
+        store.mergeHousehold(theirs.household)
+        reportLikes(me, store.mergeLikes(theirs.likes))
         channel.send(Photos(readPhotos(theirs.want), want.take(MAX_PHOTOS)))
         val photos = channel.receive() as? Photos ?: throw IOException("unexpected reply")
         savePhotos(photos.files)
@@ -248,6 +314,14 @@ class SyncPeer(
         val fromOthers = added.filter { it.authorId != me.id }
         if (fromOthers.isNotEmpty()) host.onNewMessages(family, me, fromOthers)
     }
+
+    private suspend fun reportLikes(me: MemberDto, added: List<LikeDto>) {
+        val fromOthers = added.filter { it.memberId != me.id }
+        if (fromOthers.isNotEmpty()) host.onNewLikes(me, fromOthers)
+    }
+
+    /** 要对方补传的照片：头像排在前面（小，而且每个页面都用得到），再是物品照片。 */
+    private suspend fun wanted(itemPhotos: List<String>): List<String> = (store.missingAvatars() + itemPhotos).distinct()
 
     private fun readPhotos(names: List<String>): Map<String, String> = names.take(MAX_PHOTOS)
         .mapNotNull { name -> SyncMerge.safePhotoName(name)?.let { safe -> store.readPhoto(safe)?.let { safe to SyncCrypto.encode(it) } } }
@@ -296,7 +370,8 @@ class SyncPeer(
 
     private class Channel(private val io: FrameIO, private val key: ByteArray) {
         fun send(msg: Msg) = io.write(SyncCrypto.seal(key, SyncJson.encodeToString(Msg.serializer(), msg).toByteArray()))
-        fun receive(): Msg = SyncJson.decodeFromString(Msg.serializer(), String(SyncCrypto.open(key, io.read())))
+        fun receive(): Msg = open(io.read())
+        fun open(frame: ByteArray): Msg = SyncJson.decodeFromString(Msg.serializer(), String(SyncCrypto.open(key, frame)))
     }
 
     companion object {
@@ -309,6 +384,7 @@ class SyncPeer(
         private const val REJECT_WRONG_CODE = "wrong_code"
         private const val REJECT_NO_INVITE = "no_invite"
         private const val REJECT_DECLINED = "declined"
+        private const val REJECT_UPGRADE = "upgrade"
         private const val MAX_ATTEMPTS = 5
         private const val MAX_PHOTOS = 30
         private const val MAX_HELLO = 4 * 1024
@@ -322,12 +398,17 @@ class SyncPeer(
         private fun encodePlain(msg: Msg): ByteArray = SyncJson.encodeToString(Msg.serializer(), msg).toByteArray()
         private fun decodePlain(bytes: ByteArray): Msg? = runCatching { SyncJson.decodeFromString(Msg.serializer(), String(bytes)) }.getOrNull()
 
-        /** 双方的公钥和随机数都参与派生密钥，任何一方被篡改都会导致解密失败。 */
-        private fun transcript(client: Hello, server: Hello): ByteArray =
-            listOf("xianji/$VERSION", client.purpose, client.pub, server.pub, client.nonce, server.nonce, client.member, server.member)
+        /**
+         * 双方的公钥和随机数都参与派生密钥，任何一方被篡改都会导致解密失败。
+         * SPAKE2 的点只在邀请码加入时有，同步时的内容和旧版本完全一样。
+         */
+        internal fun transcript(client: Hello, server: Hello): ByteArray =
+            (listOf("xianji/$VERSION", client.purpose, client.pub, server.pub, client.nonce, server.nonce, client.member, server.member) +
+                listOfNotNull(client.pake?.let { "pakeA:$it" }, server.pake?.let { "pakeB:$it" }))
                 .joinToString("|").toByteArray()
 
-        private fun proof(code: String, transcript: ByteArray): String =
-            SyncCrypto.encode(SyncCrypto.hmac(code.toByteArray(), "join|".toByteArray() + transcript))
+        /** 加入时的会话密钥：ECDH 再加上 SPAKE2 的共享值（摇一摇加入没有邀请码，只用 ECDH，和旧版本一样）。 */
+        internal fun joinKey(ecdh: ByteArray, spake: ByteArray?, transcript: ByteArray): ByteArray =
+            SyncCrypto.hkdf(if (spake == null) ecdh else ecdh + spake, JOIN_SALT, transcript)
     }
 }

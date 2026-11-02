@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    Android 11 及以下的自动备份规则。家庭身份（成员 id、家庭密钥、称呼和头像设置）不备份：
+    恢复到新手机后如果和旧手机共用一个身份，两台手机的同步和点赞会混在一起，家庭密钥也不该离开手机。
+    物品、照片和设置照常备份；新手机上重新加入家庭即可，家人那边的数据会同步回来。
+-->
+<full-backup-content>
+    <exclude domain="file" path="datastore/family.preferences_pb" />
+</full-backup-content>

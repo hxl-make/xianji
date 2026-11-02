@@ -1,5 +1,6 @@
 package com.xianji.app.ui.components
 
+import androidx.annotation.StringRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -23,6 +24,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -30,10 +33,11 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.xianji.app.R
 import com.xianji.app.ui.theme.Xj
 import com.xianji.app.ui.theme.XjIcons
 
-data class Tab(val route: String, val label: String, val icon: ImageVector)
+data class Tab(val route: String, @StringRes val label: Int, val icon: ImageVector)
 
 /** 底部导航：首页 · 提醒 · [拍照] · 家庭 · 我的。中间的蓝色按钮是唯一的主要动作。 */
 @Composable
@@ -48,7 +52,7 @@ fun BottomBar(tabs: List<Tab>, current: String?, onTab: (String) -> Unit, onScan
                     Modifier.size(52.dp).clip(CircleShape).background(c.primary).clickable(role = Role.Button, onClick = onScan),
                     contentAlignment = Alignment.Center,
                 ) {
-                    Icon(XjIcons.Camera, "拍照添加", Modifier.size(26.dp), tint = c.onPrimary)
+                    Icon(XjIcons.Camera, stringResource(R.string.scan_add), Modifier.size(26.dp), tint = c.onPrimary)
                 }
             }
             tabs.drop(2).forEach { TabItem(it, it.route == current, onTab, badges[it.route] ?: 0) }
@@ -60,12 +64,13 @@ fun BottomBar(tabs: List<Tab>, current: String?, onTab: (String) -> Unit, onScan
 private fun RowScope.TabItem(tab: Tab, selected: Boolean, onTab: (String) -> Unit, badge: Int) {
     val c = Xj.colors
     val color = if (selected) c.accent else c.textMuted
+    val unread = pluralStringResource(R.plurals.unread_count, badge, badge)
     Column(
         Modifier.weight(1f).fillMaxHeight()
             .clickable(role = Role.Tab) { onTab(tab.route) }
             .semantics(mergeDescendants = true) {
                 this.selected = selected
-                if (badge > 0) stateDescription = "$badge 条未读"
+                if (badge > 0) stateDescription = unread
             },
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
@@ -81,6 +86,6 @@ private fun RowScope.TabItem(tab: Tab, selected: Boolean, onTab: (String) -> Uni
                 }
             }
         }
-        Text(tab.label, color = color, fontSize = 11.sp, fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium)
+        Text(stringResource(tab.label), color = color, fontSize = 11.sp, fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium)
     }
 }

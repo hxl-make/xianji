@@ -32,6 +32,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -49,6 +52,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import com.xianji.app.AppContainer
+import com.xianji.app.R
 import com.xianji.app.data.ChatMessage
 import com.xianji.app.data.FamilyPrefs
 import com.xianji.app.data.Member
@@ -57,14 +61,16 @@ import com.xianji.app.ui.appViewModel
 import com.xianji.app.ui.components.BackHeader
 import com.xianji.app.ui.components.CircleIconButton
 import com.xianji.app.ui.components.XDivider
+import com.xianji.app.ui.inAllLanguages
+import com.xianji.app.ui.res
 import com.xianji.app.ui.theme.Xj
 import com.xianji.app.ui.theme.XjIcons
+import java.time.LocalDate
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
-import java.time.LocalDate
 
 data class ChatUi(
     val loaded: Boolean = false,
@@ -84,7 +90,7 @@ class ChatViewModel(private val c: AppContainer) : ViewModel() {
 
 /** 一行要显示的内容：时间分隔，或一条消息（同一个人连续发的只在第一条显示名字）。 */
 private sealed interface ChatRow {
-    data class Time(val label: String) : ChatRow
+    data class Time(val at: Long) : ChatRow
     data class Bubble(val message: ChatMessage, val mine: Boolean, val showAuthor: Boolean) : ChatRow
 }
 
@@ -94,7 +100,11 @@ fun ChatScreen(onBack: () -> Unit) {
     val state by vm.state.collectAsStateWithLifecycle()
     val c = Xj.colors
     val me = state.prefs.myId
-    val names = remember(state.members) { state.members.associate { it.id to it.name } + (ChatMessage.ALL to "所有人") }
+    val everyone = stringResource(R.string.chat_everyone)
+    val names = remember(state.members, everyone) { state.members.associate { it.id to it.name } + (ChatMessage.ALL to everyone) }
+    val avatars = remember(state.members) { state.members.associate { it.id to it.avatar } }
+    val context = LocalContext.current
+    val everyoneTags = remember(context) { context.inAllLanguages(R.string.chat_everyone) }
 
     LaunchedEffect(state.messages.size) { vm.markRead() }
 
@@ -115,13 +125,14 @@ fun ChatScreen(onBack: () -> Unit) {
     val rows = remember(state.messages, me) { buildRows(state.messages, me) }
 
     Column(Modifier.fillMaxSize().background(c.surface).imePadding()) {
-        BackHeader(state.prefs.family?.name?.let { "$it · ${state.members.size} 人" } ?: "家庭群", onBack)
+        val people = pluralStringResource(R.plurals.chat_people, state.members.size, state.members.size)
+        BackHeader(state.prefs.family?.name?.let { "$it · $people" } ?: stringResource(R.string.family_chat), onBack)
         Box(Modifier.weight(1f).fillMaxWidth()) {
             if (state.loaded && rows.isEmpty()) {
                 Column(Modifier.fillMaxSize().padding(32.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-                    MemberAvatar(state.prefs.family?.name ?: "家", "family", isMe = true, size = 64.dp)
-                    Text("和家人聊聊吧", Modifier.padding(top = 12.dp), fontSize = 18.sp, fontWeight = FontWeight.Bold, color = c.text)
-                    Text("输入 @ 可以提醒某个家人", fontSize = 14.sp, color = c.textMuted, textAlign = TextAlign.Center)
+                    MemberAvatar(state.prefs.family?.name ?: stringResource(R.string.family_chat), "family", isMe = true, size = 64.dp)
+                    Text(stringResource(R.string.chat_empty_title), Modifier.padding(top = 12.dp), fontSize = 18.sp, fontWeight = FontWeight.Bold, color = c.text)
+                    Text(stringResource(R.string.chat_empty_text), fontSize = 14.sp, color = c.textMuted, textAlign = TextAlign.Center)
                 }
             }
             LazyColumn(
@@ -133,13 +144,13 @@ fun ChatScreen(onBack: () -> Unit) {
                 items(rows.asReversed()) { row ->
                     when (row) {
                         is ChatRow.Time -> Text(
-                            row.label,
+                            Fmt.stamp(res(), row.at, LocalDate.now()),
                             Modifier.fillMaxWidth().padding(vertical = 10.dp),
                             fontSize = 12.sp,
                             color = c.textMuted,
                             textAlign = TextAlign.Center,
                         )
-                        is ChatRow.Bubble -> Bubble(row, names, me)
+                        is ChatRow.Bubble -> if (row.message.content != null) ReportMessage(row.message) else Bubble(row, names, avatars, everyoneTags, me)
                     }
                 }
             }
@@ -155,7 +166,8 @@ fun ChatScreen(onBack: () -> Unit) {
             verticalAlignment = Alignment.Bottom,
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            CircleIconButton(XjIcons.At, "提到家人", { pickReplacesAt = false; picking = !picking }, background = Color.Transparent, tint = c.accent)
+            CircleIconButton(XjIcons.At, stringResource(R.string.chat_mention), { pickReplacesAt = false; picking = !picking }, background = Color.Transparent, tint = c.accent)
+            val messageLabel = stringResource(R.string.chat_message)
             BasicTextField(
                 value = input,
                 onValueChange = { next ->
@@ -170,10 +182,10 @@ fun ChatScreen(onBack: () -> Unit) {
                 cursorBrush = SolidColor(c.primary),
                 maxLines = 4,
                 modifier = Modifier.weight(1f).heightIn(min = 44.dp).clip(RoundedCornerShape(22.dp)).background(c.field)
-                    .semantics { contentDescription = "消息" },
+                    .semantics { contentDescription = messageLabel },
                 decorationBox = { inner ->
                     Box(Modifier.padding(horizontal = 16.dp, vertical = 11.dp), contentAlignment = Alignment.CenterStart) {
-                        if (input.text.isEmpty()) Text("发消息，输入 @ 提到家人", color = c.textMuted, fontSize = 16.sp)
+                        if (input.text.isEmpty()) Text(stringResource(R.string.chat_input_hint), color = c.textMuted, fontSize = 16.sp)
                         inner()
                     }
                 },
@@ -181,7 +193,7 @@ fun ChatScreen(onBack: () -> Unit) {
             val canSend = input.text.isNotBlank()
             CircleIconButton(
                 XjIcons.Send,
-                "发送",
+                stringResource(R.string.chat_send),
                 {
                     val text = input.text.trim()
                     val used = mentions.filter { id -> names[id]?.let { text.contains("@$it") } == true }.toSet()
@@ -199,12 +211,11 @@ fun ChatScreen(onBack: () -> Unit) {
 }
 
 private fun buildRows(messages: List<ChatMessage>, me: String): List<ChatRow> {
-    val today = LocalDate.now()
     val rows = mutableListOf<ChatRow>()
     var previous: ChatMessage? = null
     for (m in messages) {
         val newTime = previous == null || m.createdAt - previous.createdAt > 10 * 60_000
-        if (newTime) rows += ChatRow.Time(Fmt.stamp(m.createdAt, today))
+        if (newTime) rows += ChatRow.Time(m.createdAt)
         rows += ChatRow.Bubble(m, m.authorId == me, showAuthor = newTime || previous?.authorId != m.authorId)
         previous = m
     }
@@ -212,10 +223,12 @@ private fun buildRows(messages: List<ChatMessage>, me: String): List<ChatRow> {
 }
 
 @Composable
-private fun Bubble(row: ChatRow.Bubble, names: Map<String, String>, me: String) {
+private fun Bubble(row: ChatRow.Bubble, names: Map<String, String>, avatars: Map<String, String?>, everyoneTags: List<String>, me: String) {
     val c = Xj.colors
     val m = row.message
-    val text = highlightMentions(m, names, if (row.mine) Color.White else c.link)
+    val text = highlightMentions(m, names, everyoneTags, if (row.mine) Color.White else c.link)
+    // 改过称呼的家人，旧消息也显示新称呼
+    val author = names[m.authorId] ?: m.authorName
     if (row.mine) {
         Row(Modifier.fillMaxWidth().padding(top = if (row.showAuthor) 6.dp else 0.dp), horizontalArrangement = Arrangement.End) {
             Text(
@@ -229,10 +242,10 @@ private fun Bubble(row: ChatRow.Bubble, names: Map<String, String>, me: String) 
         val mentionsMe = m.mentionsMe(me)
         Row(Modifier.fillMaxWidth().padding(top = if (row.showAuthor) 6.dp else 0.dp), verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Box(Modifier.size(32.dp)) {
-                if (row.showAuthor) MemberAvatar(m.authorName, m.authorId, isMe = false, size = 32.dp)
+                if (row.showAuthor) MemberAvatar(author, m.authorId, isMe = false, size = 32.dp, avatar = avatars[m.authorId])
             }
             Column {
-                if (row.showAuthor) Text(m.authorName, Modifier.padding(start = 12.dp, bottom = 2.dp), fontSize = 12.sp, color = c.textMuted)
+                if (row.showAuthor) Text(author, Modifier.padding(start = 12.dp, bottom = 2.dp), fontSize = 12.sp, color = c.textMuted)
                 Text(
                     text,
                     Modifier.widthIn(max = 260.dp).clip(RoundedCornerShape(18.dp)).background(if (mentionsMe) c.tint else c.field)
@@ -245,9 +258,9 @@ private fun Bubble(row: ChatRow.Bubble, names: Map<String, String>, me: String) 
     }
 }
 
-/** 把消息里「@名字」加粗显示。 */
-private fun highlightMentions(m: ChatMessage, names: Map<String, String>, color: Color): AnnotatedString {
-    val tags = m.mentionIds.mapNotNull { names[it] }.map { "@$it" }
+/** 把消息里「@名字」加粗显示。@所有人按每种语言的说法都找一遍。 */
+private fun highlightMentions(m: ChatMessage, names: Map<String, String>, everyoneTags: List<String>, color: Color): AnnotatedString {
+    val tags = m.mentionIds.flatMap { id -> if (id == ChatMessage.ALL) everyoneTags else listOfNotNull(names[id]) }.map { "@$it" }
     if (tags.isEmpty()) return AnnotatedString(m.text)
     return buildAnnotatedString {
         append(m.text)
@@ -267,24 +280,24 @@ private fun MentionPicker(members: List<Member>, onPick: (String) -> Unit, onClo
     Column(Modifier.fillMaxWidth().background(c.surface)) {
         XDivider()
         Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text("提到谁", Modifier.weight(1f), fontSize = 13.sp, color = c.textMuted)
-            CircleIconButton(XjIcons.Close, "关闭", onClose, background = Color.Transparent, tint = c.textMuted, iconSize = 18.dp)
+            Text(stringResource(R.string.chat_mention_who), Modifier.weight(1f), fontSize = 13.sp, color = c.textMuted)
+            CircleIconButton(XjIcons.Close, stringResource(R.string.close), onClose, background = Color.Transparent, tint = c.textMuted, iconSize = 18.dp)
         }
-        PickRow("所有人", ChatMessage.ALL, isAll = true, onPick)
-        members.forEach { PickRow(it.name, it.id, isAll = false, onPick) }
+        PickRow(stringResource(R.string.chat_everyone).replaceFirstChar { it.uppercase() }, ChatMessage.ALL, isAll = true, onPick)
+        members.forEach { PickRow(it.name, it.id, isAll = false, onPick, it.avatar) }
         Spacer(Modifier.size(4.dp))
     }
 }
 
 @Composable
-private fun PickRow(name: String, id: String, isAll: Boolean, onPick: (String) -> Unit) {
+private fun PickRow(name: String, id: String, isAll: Boolean, onPick: (String) -> Unit, avatar: String? = null) {
     val c = Xj.colors
     Row(
         Modifier.fillMaxWidth().clickable(role = Role.Button) { onPick(id) }.padding(horizontal = 16.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        MemberAvatar(if (isAll) "全" else name, id, isMe = isAll, size = 36.dp)
+        MemberAvatar(if (isAll) stringResource(R.string.chat_everyone_avatar) else name, id, isMe = isAll, size = 36.dp, avatar = avatar)
         Text(name, fontSize = 16.sp, color = c.text)
     }
 }

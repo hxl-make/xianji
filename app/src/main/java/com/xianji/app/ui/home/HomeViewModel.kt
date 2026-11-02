@@ -1,7 +1,10 @@
 package com.xianji.app.ui.home
 
+import android.content.res.Resources
+import androidx.annotation.StringRes
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.xianji.app.R
 import com.xianji.app.data.Item
 import com.xianji.app.data.ItemRepository
 import com.xianji.app.data.ItemStatus
@@ -15,6 +18,7 @@ import com.xianji.app.domain.daysLeft
 import com.xianji.app.domain.effectiveExpiry
 import com.xianji.app.domain.freshnessOf
 import com.xianji.app.domain.todayFlow
+import java.time.LocalDate
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -24,19 +28,22 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
-import java.time.LocalDate
 
-data class UiItem(val item: Item, val daysLeft: Long, val freshness: Freshness, val badge: String, val subtitle: String)
+data class UiItem(val item: Item, val daysLeft: Long, val freshness: Freshness, val today: LocalDate)
 
 fun Item.toUi(today: LocalDate): UiItem {
     val left = daysLeft(today)
-    val subtitle = buildList {
-        add(location.label)
-        if (openedDate != null) add("已开封")
-        add("${Fmt.shortDate(effectiveExpiry(), today)}到期")
-    }.joinToString(" · ")
-    return UiItem(this, left, freshnessOf(left, remindDays), daysBadge(left), subtitle)
+    return UiItem(this, left, freshnessOf(left, remindDays), today)
 }
+
+/** 「冰箱 · 已开封 · 11月3日到期」。 */
+fun UiItem.subtitle(res: Resources): String = buildList {
+    add(res.getString(item.location.label))
+    if (item.openedDate != null) add(res.getString(R.string.item_opened))
+    add(res.getString(R.string.item_expires_on, Fmt.shortDate(res, item.effectiveExpiry(), today)))
+}.joinToString(" · ")
+
+fun UiItem.badge(res: Resources): String = daysBadge(res, daysLeft)
 
 data class HomeState(
     val loading: Boolean = true,
@@ -53,7 +60,7 @@ data class HomeState(
     val filteredEmpty: Boolean get() = totalCount > 0 && urgent.isEmpty() && fresh.isEmpty()
 }
 
-data class UndoToast(val itemId: Long, val message: String)
+data class UndoToast(val itemId: Long, val name: String, @StringRes val message: Int)
 
 class HomeViewModel(
     private val items: ItemRepository,
@@ -92,8 +99,8 @@ class HomeViewModel(
 
     fun handle(ui: UiItem, status: ItemStatus) {
         viewModelScope.launch { items.setStatus(ui.item.id, status) }
-        val verb = if (status == ItemStatus.USED) ui.item.category.useLabel else "扔掉了"
-        _toast.value = UndoToast(ui.item.id, "${ui.item.name} · 已标记$verb")
+        val message = if (status == ItemStatus.USED) ui.item.category.usedMessage else R.string.marked_tossed
+        _toast.value = UndoToast(ui.item.id, ui.item.name, message)
         toastJob?.cancel()
         toastJob = viewModelScope.launch {
             delay(4_000)

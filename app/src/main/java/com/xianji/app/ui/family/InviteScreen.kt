@@ -28,6 +28,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -38,6 +39,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import com.xianji.app.AppContainer
+import com.xianji.app.R
 import com.xianji.app.data.Member
 import com.xianji.app.sync.FamilySync
 import com.xianji.app.ui.appViewModel
@@ -110,17 +112,17 @@ fun InviteScreen(onBack: () -> Unit) {
     }
 
     Column(Modifier.fillMaxSize().background(c.surface)) {
-        BackHeader("邀请家人", onBack)
+        BackHeader(stringResource(R.string.family_invite), onBack)
         Column(
             Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 12.dp).navigationBarsPadding(),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            AvatarStack(state.members.map { Triple(it.name, it.id, it.id == state.myId) }, size = 52.dp)
+            AvatarStack(state.members.map { it.toAvatarPerson(state.myId) }, size = 52.dp)
             Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text("邀请家人加入「${state.familyName}」", fontSize = 21.sp, fontWeight = FontWeight.Bold, color = c.text, textAlign = TextAlign.Center)
+                Text(stringResource(R.string.invite_title, state.familyName), fontSize = 21.sp, fontWeight = FontWeight.Bold, color = c.text, textAlign = TextAlign.Center)
                 Text(
-                    "家人加入后，大家看到同一份物品清单，\n快过期时每个人都会收到提醒",
+                    stringResource(R.string.invite_text),
                     fontSize = 14.sp,
                     color = c.textMuted,
                     textAlign = TextAlign.Center,
@@ -133,32 +135,33 @@ fun InviteScreen(onBack: () -> Unit) {
             ) {
                 IconBadge(XjIcons.Shake, background = if (shakeOpen) c.primary else c.control, tint = if (shakeOpen) c.onPrimary else c.text, size = 44.dp)
                 Column(Modifier.weight(1f)) {
-                    Text("摇一摇加入", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = c.text)
+                    Text(stringResource(R.string.invite_shake), fontSize = 16.sp, fontWeight = FontWeight.Bold, color = c.text)
                     Text(
-                        if (shakeOpen) "家人摇一摇手机就会来申请，你点「同意」即可" else "打开后，同一个 Wi-Fi 下的家人摇一摇就能申请加入",
+                        stringResource(if (shakeOpen) R.string.invite_shake_on else R.string.invite_shake_off),
                         fontSize = 13.sp,
                         color = c.textMuted,
                     )
                 }
-                XSwitch(shakeOpen, vm::setShake, Modifier.semantics { contentDescription = "摇一摇加入" })
+                val shakeLabel = stringResource(R.string.invite_shake)
+                XSwitch(shakeOpen, vm::setShake, Modifier.semantics { contentDescription = shakeLabel })
             }
 
             Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("或者用邀请码", fontSize = 13.sp, color = c.textMuted)
+                Text(stringResource(R.string.invite_or_code), fontSize = 13.sp, color = c.textMuted)
                 CodeBoxes(state.code.orEmpty())
-                Text("这个页面开着时有效", fontSize = 13.sp, color = c.textMuted)
+                Text(stringResource(R.string.invite_code_valid), fontSize = 13.sp, color = c.textMuted)
             }
 
             if (state.newcomers.isEmpty()) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp, color = c.accent)
-                    Text("等待家人加入…", fontSize = 14.sp, color = c.textMuted)
+                    Text(stringResource(R.string.invite_waiting), fontSize = 14.sp, color = c.textMuted)
                 }
             } else {
                 state.newcomers.forEach { m ->
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         IconBadge(XjIcons.Check, background = c.freshBg, tint = c.freshFg, size = 28.dp)
-                        Text("${m.name} 已加入", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = c.freshFg)
+                        Text(stringResource(R.string.invite_joined, m.name), fontSize = 15.sp, fontWeight = FontWeight.Bold, color = c.freshFg)
                     }
                 }
             }
@@ -167,19 +170,21 @@ fun InviteScreen(onBack: () -> Unit) {
                 Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(c.ground).padding(14.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                Text("家人怎么加入", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = c.text)
-                Step(1, "家人打开鲜记 → 家庭 → 加入家人的家庭")
-                Step(2, "连着同一个 Wi-Fi：会自动找到「${state.familyName}」，输入上面的邀请码")
-                Step(3, if (bluetoothVisible && bluetoothName != null) "没有 Wi-Fi：家人用蓝牙搜索，选「$bluetoothName」" else "没有 Wi-Fi：先开启蓝牙邀请，家人用蓝牙搜索这台手机")
+                Text(stringResource(R.string.invite_how), fontSize = 15.sp, fontWeight = FontWeight.Bold, color = c.text)
+                Step(1, stringResource(R.string.invite_step_open))
+                Step(2, stringResource(R.string.invite_step_wifi, state.familyName))
+                val btName = bluetoothName
+                Step(3, if (bluetoothVisible && btName != null) stringResource(R.string.invite_step_bt_visible, btName) else stringResource(R.string.invite_step_bt))
                 if (!bluetoothVisible && sync.hasBluetooth) {
-                    SecondaryButton("开启蓝牙邀请", startBluetooth, Modifier.fillMaxWidth(), icon = XjIcons.Share)
+                    SecondaryButton(stringResource(R.string.invite_bt_button), startBluetooth, Modifier.fillMaxWidth(), icon = XjIcons.Share)
                 } else if (bluetoothVisible) {
-                    Text("蓝牙已开启，5 分钟内家人可以搜到这台手机", fontSize = 13.sp, color = c.freshFg)
+                    Text(stringResource(R.string.invite_bt_on), fontSize = 13.sp, color = c.freshFg)
                 }
                 val addresses = sync.localAddresses()
                 if (addresses.isNotEmpty()) {
                     val suffix = if (state.port == FamilySync.DEFAULT_PORT || state.port == 0) "" else ":${state.port}"
-                    Text("自动找不到时，让家人手动输入：${addresses.joinToString("、") { it + suffix }}", fontSize = 12.sp, color = c.textMuted)
+                    val list = addresses.joinToString(stringResource(R.string.name_separator)) { it + suffix }
+                    Text(stringResource(R.string.invite_manual_address, list), fontSize = 12.sp, color = c.textMuted)
                 }
             }
         }

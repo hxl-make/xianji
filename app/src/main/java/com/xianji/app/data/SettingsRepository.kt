@@ -7,6 +7,7 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.xianji.app.AppLanguage
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
@@ -19,10 +20,16 @@ data class Settings(
     val remindDays: Map<Category, Int> = Category.entries.associateWith { it.defaultRemindDays },
     val lastSummaryMonth: String = "",
     val askedNotification: Boolean = false,
+    val language: AppLanguage = AppLanguage.SYSTEM,
+    /** 已同意的隐私政策版本，0 表示还没同意过。 */
+    val privacyAccepted: Int = 0,
 ) {
     val timeLabel: String get() = String.format(Locale.ROOT, "%d:%02d", hour, minute)
     fun remindDaysFor(category: Category): Int = remindDays[category] ?: category.defaultRemindDays
 }
+
+/** 隐私政策的版本；改了政策内容就加一，用户下次打开 App 时要重新同意。 */
+const val PRIVACY_POLICY_VERSION = 1
 
 private val Context.dataStore by preferencesDataStore(name = "settings")
 
@@ -33,6 +40,8 @@ class SettingsRepository(private val context: Context) {
         val dayOf = booleanPreferencesKey("day_of_reminder")
         val lastSummary = stringPreferencesKey("last_summary_month")
         val askedNotification = booleanPreferencesKey("asked_notification")
+        val language = stringPreferencesKey("language")
+        val privacyAccepted = intPreferencesKey("privacy_accepted")
         fun remind(category: Category) = intPreferencesKey("remind_${category.name}")
     }
 
@@ -49,6 +58,8 @@ class SettingsRepository(private val context: Context) {
     suspend fun setRemindDays(category: Category, days: Int) = edit { it[Keys.remind(category)] = days }
     suspend fun setLastSummaryMonth(month: String) = edit { it[Keys.lastSummary] = month }
     suspend fun setAskedNotification() = edit { it[Keys.askedNotification] = true }
+    suspend fun setLanguage(language: AppLanguage) = edit { it[Keys.language] = language.name }
+    suspend fun setPrivacyAccepted(version: Int) = edit { it[Keys.privacyAccepted] = version }
 
     private suspend fun edit(block: (androidx.datastore.preferences.core.MutablePreferences) -> Unit) {
         context.dataStore.edit(block)
@@ -61,5 +72,7 @@ class SettingsRepository(private val context: Context) {
         remindDays = Category.entries.associateWith { this[Keys.remind(it)] ?: it.defaultRemindDays },
         lastSummaryMonth = this[Keys.lastSummary] ?: "",
         askedNotification = this[Keys.askedNotification] ?: false,
+        language = AppLanguage.entries.firstOrNull { it.name == this[Keys.language] } ?: AppLanguage.SYSTEM,
+        privacyAccepted = this[Keys.privacyAccepted] ?: 0,
     )
 }

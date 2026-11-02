@@ -14,6 +14,7 @@ import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import com.xianji.app.MainActivity
 import com.xianji.app.R
+import com.xianji.app.localized
 
 object Notifier {
     private const val CHANNEL_ID = "expiry"
@@ -21,14 +22,53 @@ object Notifier {
     const val ID_FAMILY = 2000
     const val ID_CHAT = 3001
     const val ID_SHAKE = 3002
+    const val ID_LIKE = 3003
+    /** 吃药提醒每种药一条：4000 起，见 [MedicineAlarm.notificationId]。 */
+    const val ID_DOSE = 4000
+    /** 吃药提醒单独一个类别，重要程度高（会弹出横幅），用户也能在系统设置里单独关掉。 */
+    private const val DOSE_CHANNEL_ID = "medicine"
 
     fun cancel(context: Context, id: Int) = NotificationManagerCompat.from(context).cancel(id)
 
+    /** 切换语言后再调一次，系统设置里的通知类别名称也跟着换。 */
     fun createChannel(context: Context) {
-        val channel = NotificationChannel(CHANNEL_ID, "到期提醒", NotificationManager.IMPORTANCE_DEFAULT).apply {
-            description = "物品快过期时提醒你"
+        val res = context.localized().resources
+        val channel = NotificationChannel(CHANNEL_ID, res.getString(R.string.channel_name), NotificationManager.IMPORTANCE_DEFAULT).apply {
+            description = res.getString(R.string.channel_description)
         }
-        context.getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
+        val dose = NotificationChannel(DOSE_CHANNEL_ID, res.getString(R.string.channel_dose_name), NotificationManager.IMPORTANCE_HIGH).apply {
+            description = res.getString(R.string.channel_dose_description)
+        }
+        context.getSystemService(NotificationManager::class.java).createNotificationChannels(listOf(channel, dose))
+    }
+
+    /** 吃药提醒，带「吃过了」按钮，点了就收起这条通知。 */
+    @SuppressLint("MissingPermission") // canPost 已检查
+    fun postDose(context: Context, id: Int, title: String, body: String) {
+        if (!canPost(context)) return
+        val open = PendingIntent.getActivity(
+            context, 0,
+            Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
+        val taken = PendingIntent.getBroadcast(
+            context, id,
+            Intent(context, MedicineReceiver::class.java).setAction(MedicineAlarm.ACTION_TAKEN).putExtra(MedicineAlarm.EXTRA_NOTIFICATION, id),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
+        val notification = NotificationCompat.Builder(context, DOSE_CHANNEL_ID)
+            .setSmallIcon(R.drawable.ic_stat_notify)
+            .setColor(ContextCompat.getColor(context, R.color.brand_blue))
+            .setContentTitle(title)
+            .setContentText(body)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(body))
+            .setCategory(NotificationCompat.CATEGORY_REMINDER)
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setContentIntent(open)
+            .addAction(0, context.localized().resources.getString(R.string.dose_taken), taken)
+            .setAutoCancel(true)
+            .build()
+        NotificationManagerCompat.from(context).notify(id, notification)
     }
 
     fun canPost(context: Context): Boolean =

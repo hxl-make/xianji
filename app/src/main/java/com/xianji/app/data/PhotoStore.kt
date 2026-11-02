@@ -7,16 +7,24 @@ import android.graphics.ImageDecoder
 import android.graphics.Matrix
 import android.net.Uri
 import android.os.Build
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.FileOutputStream
 import java.util.UUID
 import kotlin.math.roundToInt
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.withContext
 
-/** 物品照片存在应用私有目录里，卸载时一起删除。 */
+/** 物品照片和头像存在应用私有目录里，卸载时一起删除。 */
 class PhotoStore(private val context: Context) {
     private val dir: File get() = File(context.filesDir, "photos").apply { mkdirs() }
+
+    private val _changes = MutableStateFlow(0)
+    /** 每写入一张照片加一。家人的头像先同步成员记录、照片随后才到，界面靠它刷新。 */
+    val changes: StateFlow<Int> = _changes.asStateFlow()
 
     suspend fun save(bitmap: Bitmap): String = withContext(Dispatchers.IO) {
         val file = File(dir, "p_${UUID.randomUUID()}.jpg")
@@ -24,14 +32,30 @@ class PhotoStore(private val context: Context) {
         file.absolutePath
     }
 
+    /** 头像裁成正方形存，显示时再切成圆形；返回文件名（同步时按文件名传）。 */
+    suspend fun saveAvatar(bitmap: Bitmap): String = withContext(Dispatchers.IO) {
+        val name = "a_${UUID.randomUUID()}.jpg"
+        FileOutputStream(fileFor(name)).use { bitmap.scaledDown(AVATAR_SIZE).compress(Bitmap.CompressFormat.JPEG, 90, it) }
+        _changes.update { it + 1 }
+        name
+    }
+
     fun delete(path: String?) {
         if (path != null) runCatching { File(path).delete() }
+    }
+
+    /** 清空本机数据时用：删掉所有照片，[keep] 里的文件名保留。 */
+    suspend fun deleteAllExcept(keep: Set<String>) = withContext(Dispatchers.IO) {
+        dir.listFiles()?.filter { it.name !in keep }?.forEach { runCatching { it.delete() } }
     }
 
     /** 同步时照片按文件名传输，家人的手机上存成同名文件。 */
     fun fileFor(name: String): File = File(dir, name)
     fun read(name: String): ByteArray? = fileFor(name).takeIf { it.isFile }?.readBytes()
-    fun write(name: String, bytes: ByteArray) = fileFor(name).writeBytes(bytes)
+    fun write(name: String, bytes: ByteArray) {
+        fileFor(name).writeBytes(bytes)
+        _changes.update { it + 1 }
+    }
 
     /** 读取相册里选的图片，已按拍摄方向转正。 */
     suspend fun load(uri: Uri): Bitmap? = withContext(Dispatchers.IO) {
@@ -50,6 +74,9 @@ class PhotoStore(private val context: Context) {
         }.getOrNull()
     }
 }
+
+/** 头像的边长（像素）。320 在大屏上也够清楚，一张二三十 KB，同步不费事。 */
+const val AVATAR_SIZE = 320
 
 fun Bitmap.scaledDown(maxSide: Int): Bitmap {
     val longest = maxOf(width, height)

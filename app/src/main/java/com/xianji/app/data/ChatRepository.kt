@@ -33,4 +33,13 @@ class ChatRepository(private val dao: ChatDao, private val family: FamilyReposit
     }
 
     suspend fun markRead() = family.setChatReadAt(System.currentTimeMillis())
+
+    suspend fun has(uid: String): Boolean = dao.getByUid(uid) != null
+
+    /** 发一条系统消息（月度汇报）；同一个 uid 已经有了就不发，返回 false。 */
+    suspend fun post(message: ChatMessage): Boolean {
+        val added = dao.insert(message) != -1L
+        if (added) changes.tryEmit(Unit)
+        return added
+    }
 }

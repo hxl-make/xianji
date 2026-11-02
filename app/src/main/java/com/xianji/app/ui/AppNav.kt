@@ -11,9 +11,14 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.NavType
@@ -22,6 +27,7 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
+import com.xianji.app.R
 import com.xianji.app.XianjiApp
 import com.xianji.app.ui.alerts.AlertsScreen
 import com.xianji.app.ui.components.BottomBar
@@ -33,6 +39,9 @@ import com.xianji.app.ui.family.FamilyScreen
 import com.xianji.app.ui.family.InviteScreen
 import com.xianji.app.ui.family.JoinScreen
 import com.xianji.app.ui.home.HomeScreen
+import com.xianji.app.ui.me.AboutScreen
+import com.xianji.app.ui.privacy.PrivacyPolicyScreen
+import com.xianji.app.ui.me.AvatarCropScreen
 import com.xianji.app.ui.me.HistoryScreen
 import com.xianji.app.ui.me.MeScreen
 import com.xianji.app.ui.scan.ScanMode
@@ -46,6 +55,9 @@ private object Routes {
     const val FAMILY = "family"
     const val ME = "me"
     const val HISTORY = "history"
+    const val ABOUT = "about"
+    const val PRIVACY = "privacy"
+    const val AVATAR = "avatar"
     const val INVITE = "invite"
     const val JOIN = "join"
     const val CHAT = "chat"
@@ -61,14 +73,14 @@ private object Routes {
 private const val PHOTO_RESULT = "photo"
 
 private val TABS = listOf(
-    Tab(Routes.HOME, "首页", XjIcons.Home),
-    Tab(Routes.ALERTS, "提醒", XjIcons.Bell),
-    Tab(Routes.FAMILY, "家庭", XjIcons.Users),
-    Tab(Routes.ME, "我的", XjIcons.User),
+    Tab(Routes.HOME, R.string.tab_home, XjIcons.Home),
+    Tab(Routes.ALERTS, R.string.tab_alerts, XjIcons.Bell),
+    Tab(Routes.FAMILY, R.string.tab_family, XjIcons.Users),
+    Tab(Routes.ME, R.string.tab_me, XjIcons.User),
 )
 
 @Composable
-fun AppNav() {
+fun AppNav(startTab: String? = null) {
     val nav = rememberNavController()
     val container = (LocalContext.current.applicationContext as XianjiApp).container
     val entry by nav.currentBackStackEntryAsState()
@@ -78,6 +90,13 @@ fun AppNav() {
         popUpTo(nav.graph.findStartDestination().id) { saveState = true }
         launchSingleTop = true
         restoreState = true
+    }
+
+    // 切换语言重开界面后回到原来那一页（只跳一次，转屏不再跳）
+    var startTabOpened by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        if (!startTabOpened && startTab != null && TABS.any { it.route == startTab }) openTab(startTab)
+        startTabOpened = true
     }
 
     val unreadChat by container.chat.observeUnread().collectAsStateWithLifecycle(0)
@@ -124,8 +143,18 @@ fun AppNav() {
             composable(Routes.CHAT) { ChatScreen(onBack = { nav.popBackStack() }) }
             composable(Routes.INVITE) { InviteScreen(onBack = { nav.popBackStack() }) }
             composable(Routes.JOIN) { JoinScreen(onBack = { nav.popBackStack() }, onDone = { nav.popBackStack() }) }
-            composable(Routes.ME) { MeScreen(onOpenHistory = { nav.navigate(Routes.HISTORY) }) }
+            composable(Routes.ME) {
+                MeScreen(
+                    tab = Routes.ME,
+                    onOpenHistory = { nav.navigate(Routes.HISTORY) },
+                    onOpenAbout = { nav.navigate(Routes.ABOUT) },
+                    onCropAvatar = { nav.navigate(Routes.AVATAR) },
+                )
+            }
+            composable(Routes.AVATAR) { AvatarCropScreen(onDone = { nav.popBackStack() }) }
             composable(Routes.HISTORY) { HistoryScreen(onBack = { nav.popBackStack() }) }
+            composable(Routes.ABOUT) { AboutScreen(onBack = { nav.popBackStack() }, onOpenPrivacy = { nav.navigate(Routes.PRIVACY) }) }
+            composable(Routes.PRIVACY) { PrivacyPolicyScreen(onBack = { nav.popBackStack() }) }
 
             composable(Routes.SCAN, arguments = listOf(navArgument("mode") { type = NavType.StringType; defaultValue = "date" })) { e ->
                 val mode = if (e.arguments?.getString("mode") == "photo") ScanMode.PHOTO else ScanMode.DATE
@@ -173,10 +202,10 @@ fun AppNav() {
         AlertDialog(
             onDismissRequest = { },
             icon = { Icon(XjIcons.Shake, null, tint = Xj.colors.accent) },
-            title = { Text("${request.member.name} 想加入「${request.familyName}」") },
-            text = { Text("对方在附近摇了摇手机。同意后，对方能看到家里的物品和家庭群。") },
-            confirmButton = { TextButton(onClick = { request.approve() }) { Text("同意") } },
-            dismissButton = { TextButton(onClick = { request.decline() }) { Text("拒绝") } },
+            title = { Text(stringResource(R.string.join_request_title, request.member.name, request.familyName)) },
+            text = { Text(stringResource(R.string.join_request_text)) },
+            confirmButton = { TextButton(onClick = { request.approve() }) { Text(stringResource(R.string.join_request_allow)) } },
+            dismissButton = { TextButton(onClick = { request.decline() }) { Text(stringResource(R.string.join_request_decline)) } },
         )
     }
 }

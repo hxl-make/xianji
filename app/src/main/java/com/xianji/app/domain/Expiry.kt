@@ -1,5 +1,7 @@
 package com.xianji.app.domain
 
+import android.content.res.Resources
+import com.xianji.app.R
 import com.xianji.app.data.Item
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
@@ -28,19 +30,19 @@ fun freshnessOf(daysLeft: Long, remindDays: Int): Freshness = when {
 }
 
 /** 列表里的状态标签：「过期 1 天」「今天到期」「还剩 2 天」。 */
-fun daysBadge(daysLeft: Long): String = when {
-    daysLeft < 0 -> "过期 ${-daysLeft} 天"
-    daysLeft == 0L -> "今天到期"
-    daysLeft == 1L -> "明天到期"
-    else -> "还剩 $daysLeft 天"
+fun daysBadge(res: Resources, daysLeft: Long): String = when {
+    daysLeft < 0 -> res.getQuantityString(R.plurals.badge_overdue, (-daysLeft).toInt(), -daysLeft)
+    daysLeft == 0L -> res.getString(R.string.badge_due_today)
+    daysLeft == 1L -> res.getString(R.string.badge_due_tomorrow)
+    else -> res.getQuantityString(R.plurals.badge_days_left, daysLeft.toInt(), daysLeft)
 }
 
 /** 通知里接在物品名后面的说法。 */
-fun daysPhrase(daysLeft: Long): String = when {
-    daysLeft < 0 -> "已过期"
-    daysLeft == 0L -> "今天到期"
-    daysLeft == 1L -> "明天到期"
-    else -> "还剩 $daysLeft 天"
+fun daysPhrase(res: Resources, daysLeft: Long): String = when {
+    daysLeft < 0 -> res.getString(R.string.phrase_expired)
+    daysLeft == 0L -> res.getString(R.string.phrase_due_today)
+    daysLeft == 1L -> res.getString(R.string.phrase_due_tomorrow)
+    else -> res.getQuantityString(R.plurals.phrase_days_left, daysLeft.toInt(), daysLeft)
 }
 
 /**
@@ -54,7 +56,8 @@ fun reminderStage(daysLeft: Long, remindDays: Int, dayOfReminder: Boolean): Int 
     else -> 0
 }
 
-fun remindLabel(days: Int): String = if (days == 0) "当天" else "$days 天"
+fun remindLabel(res: Resources, days: Int): String =
+    if (days == 0) res.getString(R.string.remind_same_day) else res.getQuantityString(R.plurals.remind_days, days, days)
 
 val REMIND_OPTIONS = listOf(0, 1, 3, 7, 30)
 

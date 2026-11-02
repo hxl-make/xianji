@@ -44,6 +44,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
@@ -53,6 +55,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.xianji.app.R
 import com.xianji.app.data.ItemStatus
 import com.xianji.app.data.Location
 import com.xianji.app.ui.appViewModel
@@ -64,6 +67,7 @@ import com.xianji.app.ui.components.SectionTitle
 import com.xianji.app.ui.components.SelectChip
 import com.xianji.app.ui.components.StatusPill
 import com.xianji.app.ui.components.XDivider
+import com.xianji.app.ui.res
 import com.xianji.app.ui.theme.Xj
 import com.xianji.app.ui.theme.XjIcons
 
@@ -98,18 +102,18 @@ fun HomeScreen(onOpenItem: (Long) -> Unit, onOpenAlerts: () -> Unit, onScan: () 
                     state.isEmpty -> item {
                         EmptyState(
                             XjIcons.Camera,
-                            "还没有物品",
-                            "拍一下包装上的保质期，快过期时提醒你",
+                            stringResource(R.string.home_empty_title),
+                            stringResource(R.string.home_empty_text),
                             gutter,
                         ) {
-                            PrimaryButton("拍照添加", onScan, Modifier.fillMaxWidth(), icon = XjIcons.Camera)
+                            PrimaryButton(stringResource(R.string.scan_add), onScan, Modifier.fillMaxWidth(), icon = XjIcons.Camera)
                         }
                     }
                     else -> {
                         item { Summary(state, gutter) }
                         item { LocationChips(state.location, vm::setLocation) }
                         if (state.urgent.isNotEmpty()) {
-                            item { SectionTitle("需要处理", gutter.padding(top = 4.dp), state.urgent.size) }
+                            item { SectionTitle(stringResource(R.string.home_needs_attention), gutter.padding(top = 4.dp), state.urgent.size) }
                             items(state.urgent, key = { it.item.id }) { ui ->
                                 UrgentCard(
                                     ui,
@@ -121,17 +125,17 @@ fun HomeScreen(onOpenItem: (Long) -> Unit, onOpenAlerts: () -> Unit, onScan: () 
                             }
                         }
                         if (state.fresh.isNotEmpty()) {
-                            item { SectionTitle("新鲜", gutter.padding(top = 4.dp), state.fresh.size) }
+                            item { SectionTitle(stringResource(R.string.home_fresh), gutter.padding(top = 4.dp), state.fresh.size) }
                             item { FreshGroup(state.fresh, onOpenItem, gutter) }
                         }
                         if (state.filteredEmpty) item {
-                            EmptyState(XjIcons.Search, "这里没有物品", "换个位置或关键词试试", gutter)
+                            EmptyState(XjIcons.Search, stringResource(R.string.home_no_match_title), stringResource(R.string.home_no_match_text), gutter)
                         }
                     }
                 }
             }
         }
-        toast?.let { UndoBar(it.message, vm::undo, Modifier.align(Alignment.BottomCenter).padding(12.dp)) }
+        toast?.let { UndoBar(stringResource(it.message, it.name), vm::undo, Modifier.align(Alignment.BottomCenter).padding(12.dp)) }
     }
 }
 
@@ -177,23 +181,25 @@ private fun HomeHeader(
                         Icon(XjIcons.Search, null, Modifier.size(20.dp), tint = c.textMuted)
                         Spacer(Modifier.width(8.dp))
                         Box(Modifier.weight(1f)) {
-                            if (query.isEmpty()) Text("搜索物品", color = c.textMuted, fontSize = 16.sp)
+                            if (query.isEmpty()) Text(stringResource(R.string.home_search_hint), color = c.textMuted, fontSize = 16.sp)
                             inner()
                         }
                     }
                 },
             )
             Text(
-                "取消",
+                stringResource(R.string.cancel),
                 Modifier.clickable(role = Role.Button, onClick = onCloseSearch).padding(horizontal = 8.dp, vertical = 12.dp),
                 color = c.link,
                 fontSize = 15.sp,
                 fontWeight = FontWeight.Medium,
             )
         } else {
-            Text("鲜记", Modifier.weight(1f), fontSize = 26.sp, fontWeight = FontWeight.Bold, color = c.accent)
-            CircleIconButton(XjIcons.Search, "搜索", onSearch)
-            CircleIconButton(XjIcons.Bell, if (unread > 0) "提醒，$unread 条未读" else "提醒", onOpenAlerts, badge = unread)
+            Text(stringResource(R.string.app_name), Modifier.weight(1f), fontSize = 26.sp, fontWeight = FontWeight.Bold, color = c.accent)
+            CircleIconButton(XjIcons.Search, stringResource(R.string.search), onSearch)
+            val alerts = stringResource(R.string.tab_alerts)
+            val label = if (unread > 0) stringResource(R.string.label_with_unread, alerts, pluralStringResource(R.plurals.unread_count, unread, unread)) else alerts
+            CircleIconButton(XjIcons.Bell, label, onOpenAlerts, badge = unread)
         }
     }
 }
@@ -202,9 +208,9 @@ private fun HomeHeader(
 private fun Summary(state: HomeState, modifier: Modifier) {
     val c = Xj.colors
     Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        StatCard(state.expiredCount, "已过期", c.expiredFg)
-        StatCard(state.soonCount, "快过期", c.soonFg)
-        StatCard(state.totalCount, "全部物品", c.text)
+        StatCard(state.expiredCount, stringResource(R.string.home_stat_expired), c.expiredFg)
+        StatCard(state.soonCount, stringResource(R.string.home_stat_soon), c.soonFg)
+        StatCard(state.totalCount, stringResource(R.string.home_stat_total), c.text)
     }
 }
 
@@ -223,8 +229,8 @@ private fun RowScope.StatCard(count: Int, label: String, color: Color) {
 private fun LocationChips(selected: Location?, onSelect: (Location?) -> Unit) {
     val idle = Xj.colors.surface
     LazyRow(contentPadding = PaddingValues(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        item { SelectChip("全部", selected == null, { onSelect(null) }, idle = idle) }
-        items(Location.entries) { loc -> SelectChip(loc.label, selected == loc, { onSelect(loc) }, idle = idle) }
+        item { SelectChip(stringResource(R.string.filter_all), selected == null, { onSelect(null) }, idle = idle) }
+        items(Location.entries) { loc -> SelectChip(stringResource(loc.label), selected == loc, { onSelect(loc) }, idle = idle) }
     }
 }
 
@@ -240,14 +246,14 @@ private fun UrgentCard(ui: UiItem, onOpen: () -> Unit, onUse: () -> Unit, onToss
             ItemThumb(ui.item.photoPath, ui.item.category, 52.dp)
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(ui.item.displayName, fontSize = 16.sp, fontWeight = FontWeight.Bold, color = c.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(ui.subtitle, fontSize = 13.sp, color = c.textMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(ui.subtitle(res()), fontSize = 13.sp, color = c.textMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
-            StatusPill(ui.badge, ui.freshness)
+            StatusPill(ui.badge(res()), ui.freshness)
         }
         XDivider(Modifier.padding(horizontal = 12.dp))
         Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
-            CardAction(XjIcons.Check, ui.item.category.useLabel, onUse)
-            CardAction(XjIcons.Trash, "扔掉了", onToss)
+            CardAction(XjIcons.Check, stringResource(ui.item.category.useLabel), onUse)
+            CardAction(XjIcons.Trash, stringResource(R.string.action_tossed), onToss)
         }
     }
 }
@@ -280,9 +286,9 @@ private fun FreshGroup(fresh: List<UiItem>, onOpen: (Long) -> Unit, modifier: Mo
                 ItemThumb(ui.item.photoPath, ui.item.category, 44.dp, corner = 10.dp)
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text(ui.item.displayName, fontSize = 15.sp, fontWeight = FontWeight.Medium, color = c.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text(ui.subtitle, fontSize = 13.sp, color = c.textMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(ui.subtitle(res()), fontSize = 13.sp, color = c.textMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
-                Text(ui.badge, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = c.freshFg)
+                Text(ui.badge(res()), fontSize = 13.sp, fontWeight = FontWeight.Bold, color = c.freshFg)
             }
         }
     }
@@ -297,7 +303,7 @@ private fun UndoBar(message: String, onUndo: () -> Unit, modifier: Modifier) {
     ) {
         Text(message, Modifier.weight(1f), color = c.toastFg, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
         Text(
-            "撤销",
+            stringResource(R.string.undo),
             Modifier.clickable(role = Role.Button, onClick = onUndo).padding(horizontal = 12.dp, vertical = 14.dp),
             color = c.toastAction,
             fontSize = 14.sp,

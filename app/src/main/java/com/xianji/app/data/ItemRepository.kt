@@ -21,6 +21,8 @@ interface ItemRepository {
     suspend fun get(id: Long): Item?
     suspend fun activeItems(): List<Item>
     suspend fun countHandled(status: ItemStatus, from: Long, to: Long): Int
+    /** 这段时间里吃完／扔掉的物品（月度汇报用）。 */
+    suspend fun handledBetween(from: Long, to: Long): List<Item>
 
     /** 新物品（id 为 0）插入，已有物品更新；返回物品 id。 */
     suspend fun save(item: Item): Long
@@ -29,8 +31,12 @@ interface ItemRepository {
     suspend fun delete(item: Item)
 }
 
-/** [myName] 返回自己的称呼，记在「谁吃完／扔掉的」上。 */
-class LocalItemRepository(private val dao: ItemDao, private val myName: suspend () -> String) : ItemRepository {
+/** [me] 返回自己的身份，称呼和成员 id 记在「谁吃完／扔掉的」上；修改时间取自 [clock]。 */
+class LocalItemRepository(
+    private val dao: ItemDao,
+    private val clock: SyncClock,
+    private val me: suspend () -> FamilyPrefs,
+) : ItemRepository {
     private val changes = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
     override val localChanges: Flow<Unit> = changes
 
@@ -43,9 +49,10 @@ class LocalItemRepository(private val dao: ItemDao, private val myName: suspend 
     override suspend fun get(id: Long) = dao.get(id)?.takeIf { !it.deleted }
     override suspend fun activeItems() = dao.active()
     override suspend fun countHandled(status: ItemStatus, from: Long, to: Long) = dao.countHandled(status, from, to)
+    override suspend fun handledBetween(from: Long, to: Long) = dao.handledBetween(from, to)
 
     override suspend fun save(item: Item): Long {
-        val stamped = item.copy(uid = item.uid.ifBlank { UUID.randomUUID().toString() }, updatedAt = System.currentTimeMillis())
+        val stamped = item.copy(uid = item.uid.ifBlank { UUID.randomUUID().toString() }, updatedAt = clock.next())
         val id = if (stamped.id == 0L) dao.insert(stamped) else stamped.id.also { dao.update(stamped) }
         changes.tryEmit(Unit)
         return id
@@ -53,15 +60,16 @@ class LocalItemRepository(private val dao: ItemDao, private val myName: suspend 
 
     override suspend fun setStatus(id: Long, status: ItemStatus) {
         val now = System.currentTimeMillis()
-        if (status == ItemStatus.ACTIVE) dao.setStatus(id, status, null, null, now)
-        else dao.setStatus(id, status, now, myName(), now)
+        val stamp = clock.next()
+        if (status == ItemStatus.ACTIVE) dao.setStatus(id, status, null, null, null, stamp)
+        else me().let { dao.setStatus(id, status, now, it.displayName, it.myId, stamp) }
         changes.tryEmit(Unit)
     }
 
     override suspend fun setNotifiedStage(id: Long, stage: Int) = dao.setNotifiedStage(id, stage)
 
     override suspend fun delete(item: Item) {
-        dao.markDeleted(item.id, System.currentTimeMillis())
+        dao.markDeleted(item.id, clock.next())
         changes.tryEmit(Unit)
     }
 }

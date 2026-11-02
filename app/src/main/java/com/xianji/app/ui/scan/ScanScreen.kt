@@ -66,6 +66,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -82,6 +83,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.text.TextRecognition
 import com.google.mlkit.vision.text.chinese.ChineseTextRecognizerOptions
+import com.xianji.app.R
 import com.xianji.app.XianjiApp
 import com.xianji.app.data.rotated
 import com.xianji.app.data.scaledDown
@@ -91,13 +93,15 @@ import com.xianji.app.domain.ParsedDates
 import com.xianji.app.domain.ScanOutcome
 import com.xianji.app.ui.await
 import com.xianji.app.ui.components.PrimaryButton
+import com.xianji.app.ui.explanation
+import com.xianji.app.ui.res
 import com.xianji.app.ui.theme.XjIcons
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import java.time.LocalDate
 import java.util.concurrent.Executors
 import kotlin.math.max
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 enum class ScanMode { DATE, PHOTO }
 
@@ -143,7 +147,7 @@ fun ScanScreen(
     var busy by remember { mutableStateOf(false) }
     var torch by remember { mutableStateOf(false) }
     var camera by remember { mutableStateOf<Camera?>(null) }
-    var error by remember { mutableStateOf<String?>(null) }
+    var error by remember { mutableStateOf<Int?>(null) }
 
     val previewView = remember { PreviewView(context).apply { scaleType = PreviewView.ScaleType.FILL_CENTER } }
     val imageCapture = remember {
@@ -175,7 +179,7 @@ fun ScanScreen(
                 runCatching {
                     provider.unbindAll()
                     camera = provider.bindToLifecycle(lifecycleOwner, CameraSelector.DEFAULT_BACK_CAMERA, *cases.toTypedArray())
-                }.onFailure { error = "相机打不开，请稍后再试" }
+                }.onFailure { error = R.string.scan_camera_failed }
             }, ContextCompat.getMainExecutor(context))
             onDispose {
                 analysis?.clearAnalyzer()
@@ -188,7 +192,7 @@ fun ScanScreen(
     suspend fun finish(bitmap: Bitmap?) {
         if (bitmap == null) {
             busy = false
-            error = "照片没拍好，再试一次"
+            error = R.string.scan_photo_bad
             return
         }
         val path = container.photos.save(bitmap)
@@ -225,7 +229,7 @@ fun ScanScreen(
 
             override fun onError(exception: ImageCaptureException) {
                 busy = false
-                error = "拍照失败，再试一次"
+                error = R.string.scan_capture_failed
             }
         })
     }
@@ -261,7 +265,7 @@ fun ScanScreen(
                 }
 
                 TopBar(
-                    title = if (mode == ScanMode.DATE) "拍保质期" else "拍商品图",
+                    title = stringResource(if (mode == ScanMode.DATE) R.string.scan_title_date else R.string.edit_take_photo),
                     torch = torch,
                     showTorch = camera?.cameraInfo?.hasFlashUnit() == true,
                     onClose = onClose,
@@ -270,7 +274,7 @@ fun ScanScreen(
 
                 if (granted) {
                     Text(
-                        error ?: if (mode == ScanMode.DATE) "把日期放进框里，会自动识别" else "拍一张商品正面，方便在列表里认出它",
+                        stringResource(error ?: if (mode == ScanMode.DATE) R.string.scan_hint_date else R.string.scan_hint_photo),
                         Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(top = 76.dp)
                             .clip(RoundedCornerShape(18.dp)).background(Color.Black.copy(alpha = 0.6f))
                             .padding(horizontal = 14.dp, vertical = 8.dp),
@@ -298,7 +302,7 @@ fun ScanScreen(
             Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.55f)), contentAlignment = Alignment.Center) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     CircularProgressIndicator(color = Color.White)
-                    Text(if (mode == ScanMode.DATE) "正在识别…" else "正在保存…", color = Color.White, fontSize = 15.sp)
+                    Text(stringResource(if (mode == ScanMode.DATE) R.string.scan_recognizing else R.string.scan_saving), color = Color.White, fontSize = 15.sp)
                 }
             }
         }
@@ -375,12 +379,12 @@ private fun TopBar(title: String, torch: Boolean, showTorch: Boolean, onClose: (
         Modifier.fillMaxWidth().statusBarsPadding().height(64.dp).padding(horizontal = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        RoundButton(onClose, "关闭", Color.Black.copy(alpha = 0.5f)) {
+        RoundButton(onClose, stringResource(R.string.close), Color.Black.copy(alpha = 0.5f)) {
             Icon(XjIcons.Close, null, Modifier.size(22.dp), tint = Color.White)
         }
         Text(title, Modifier.weight(1f), color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
         if (showTorch) {
-            RoundButton(onTorch, if (torch) "关闭补光" else "打开补光", if (torch) Color.White else Color.Black.copy(alpha = 0.5f)) {
+            RoundButton(onTorch, stringResource(if (torch) R.string.scan_torch_off else R.string.scan_torch_on), if (torch) Color.White else Color.Black.copy(alpha = 0.5f)) {
                 Icon(XjIcons.Bolt, null, Modifier.size(22.dp), tint = if (torch) Ink else Color.White)
             }
         } else {
@@ -402,9 +406,10 @@ private fun RoundButton(onClick: () -> Unit, description: String, background: Co
 private fun LiveResultCard(result: ParsedDates, onUse: () -> Unit, modifier: Modifier) {
     val expiry = result.expiry
     val production = result.production
+    val res = res()
     val headline = when {
-        expiry != null -> "${Fmt.date(expiry)}到期"
-        production != null -> "生产日期 ${Fmt.date(production)}"
+        expiry != null -> stringResource(R.string.item_expires_on, Fmt.date(res, expiry))
+        production != null -> stringResource(R.string.scan_made_on, Fmt.date(res, production))
         else -> return
     }
     Row(
@@ -417,11 +422,11 @@ private fun LiveResultCard(result: ParsedDates, onUse: () -> Unit, modifier: Mod
             Icon(XjIcons.Check, null, Modifier.size(20.dp), tint = Color.White)
         }
         Column(Modifier.weight(1f)) {
-            Text("已识别 · ${result.explanation}", color = Muted, fontSize = 13.sp)
+            Text(stringResource(R.string.scan_recognized, result.explanation(res)), color = Muted, fontSize = 13.sp)
             Text(headline, color = Ink, fontSize = 16.sp, fontWeight = FontWeight.Bold)
         }
         Text(
-            "使用",
+            stringResource(R.string.scan_use),
             Modifier.clip(RoundedCornerShape(18.dp)).background(Blue).padding(horizontal = 16.dp, vertical = 8.dp),
             color = Color.White,
             fontSize = 14.sp,
@@ -437,16 +442,17 @@ private fun Controls(mode: ScanMode, enabled: Boolean, onGallery: () -> Unit, on
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
-            SideButton("相册", onGallery) {
+            SideButton(stringResource(R.string.scan_gallery), onGallery) {
                 Box(Modifier.size(48.dp).border(2.dp, Color.White, RoundedCornerShape(12.dp)), contentAlignment = Alignment.Center) {
                     Icon(XjIcons.Image, null, Modifier.size(24.dp), tint = Color.White)
                 }
             }
         }
         Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
+            val shoot = stringResource(R.string.scan_shoot)
             Box(
                 Modifier.size(78.dp).clip(CircleShape).border(4.dp, Color.White, CircleShape)
-                    .clickable(enabled = enabled, role = Role.Button, onClick = onShoot).semantics { contentDescription = "拍照" },
+                    .clickable(enabled = enabled, role = Role.Button, onClick = onShoot).semantics { contentDescription = shoot },
                 contentAlignment = Alignment.Center,
             ) {
                 Box(Modifier.size(62.dp).clip(CircleShape).background(if (enabled) Color.White else Color.White.copy(alpha = 0.5f)))
@@ -454,7 +460,7 @@ private fun Controls(mode: ScanMode, enabled: Boolean, onGallery: () -> Unit, on
         }
         Box(Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) {
             if (mode == ScanMode.DATE) {
-                SideButton("手动输入", onManual) {
+                SideButton(stringResource(R.string.scan_manual), onManual) {
                     Box(Modifier.size(48.dp).clip(CircleShape).background(Color(0xFF3A3B3C)), contentAlignment = Alignment.Center) {
                         Icon(XjIcons.Edit, null, Modifier.size(22.dp), tint = Color.White)
                     }
@@ -485,15 +491,15 @@ private fun PermissionPane(asked: Boolean, onRequest: () -> Unit) {
     ) {
         Icon(XjIcons.Camera, null, Modifier.size(48.dp), tint = Color.White)
         Spacer(Modifier.height(16.dp))
-        Text("需要相机权限才能拍保质期", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+        Text(stringResource(R.string.scan_permission_title), color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold)
         Spacer(Modifier.height(6.dp))
         Text(
-            if (asked) "也可以去系统设置里打开，或者直接手动输入" else "照片只保存在这台手机上",
+            stringResource(if (asked) R.string.scan_permission_denied else R.string.scan_permission_text),
             color = Color(0xFFB0B3B8),
             fontSize = 14.sp,
             textAlign = TextAlign.Center,
         )
         Spacer(Modifier.height(20.dp))
-        PrimaryButton("允许使用相机", onRequest, Modifier.width(200.dp))
+        PrimaryButton(stringResource(R.string.scan_permission_button), onRequest, Modifier.width(200.dp))
     }
 }

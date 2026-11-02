@@ -81,7 +81,8 @@ class FamilySync(
         val shaking: Boolean = false,
     )
 
-    data class LastSync(val at: Long, val peerName: String, val bluetooth: Boolean)
+    /** peerName 为空：对方还不在成员表里，界面上显示「家人」。 */
+    data class LastSync(val at: Long, val peerName: String?, val bluetooth: Boolean)
     data class BtDevice(val address: String, val name: String, val paired: Boolean)
 
     private val nsd: NsdManager? = context.getSystemService(NsdManager::class.java)
@@ -447,7 +448,7 @@ class FamilySync(
     }
 
     private suspend fun record(peerId: String, bluetooth: Boolean) {
-        val name = members.get(peerId)?.name ?: "家人"
+        val name = members.get(peerId)?.name
         _lastSync.value = LastSync(System.currentTimeMillis(), name, bluetooth)
     }
 

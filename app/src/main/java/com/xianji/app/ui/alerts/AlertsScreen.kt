@@ -1,5 +1,6 @@
 package com.xianji.app.ui.alerts
 
+import androidx.annotation.StringRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -17,9 +18,12 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -32,11 +36,13 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
+import com.xianji.app.R
 import com.xianji.app.data.ReminderDao
 import com.xianji.app.data.ReminderKind
 import com.xianji.app.data.ReminderLog
 import com.xianji.app.domain.Fmt
 import com.xianji.app.domain.todayFlow
+import com.xianji.app.reminder.ReminderTexts
 import com.xianji.app.ui.appViewModel
 import com.xianji.app.ui.components.CircleIconButton
 import com.xianji.app.ui.components.EmptyState
@@ -44,8 +50,10 @@ import com.xianji.app.ui.components.IconBadge
 import com.xianji.app.ui.components.SectionTitle
 import com.xianji.app.ui.components.SelectChip
 import com.xianji.app.ui.components.TitleHeader
+import com.xianji.app.ui.res
 import com.xianji.app.ui.theme.Xj
 import com.xianji.app.ui.theme.XjIcons
+import java.time.LocalDate
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -53,8 +61,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
-data class AlertRow(val log: ReminderLog, val time: String)
-data class AlertSection(val title: String, val rows: List<AlertRow>)
+data class AlertSection(@StringRes val title: Int, val rows: List<ReminderLog>)
 
 data class AlertsState(
     val loading: Boolean = true,
@@ -62,6 +69,7 @@ data class AlertsState(
     val unreadCount: Int = 0,
     val total: Int = 0,
     val sections: List<AlertSection> = emptyList(),
+    val today: LocalDate = LocalDate.now(),
 )
 
 class AlertsViewModel(private val logs: ReminderDao) : ViewModel() {
@@ -69,14 +77,15 @@ class AlertsViewModel(private val logs: ReminderDao) : ViewModel() {
 
     val state: StateFlow<AlertsState> = combine(logs.observeAll(), unreadOnly, todayFlow()) { all, only, today ->
         val visible = all.filter { !only || !it.read }
-        val rows = visible.map { AlertRow(it, Fmt.stamp(it.createdAt, today)) }
-        val (todayRows, earlier) = rows.partition { Fmt.dateOf(it.log.createdAt) == today }
+        val (todayRows, earlier) = visible.partition { Fmt.dateOf(it.createdAt) == today }
         AlertsState(
             loading = false,
             unreadOnly = only,
             unreadCount = all.count { !it.read },
             total = all.size,
-            sections = listOf(AlertSection("今天", todayRows), AlertSection("更早", earlier)).filter { it.rows.isNotEmpty() },
+            sections = listOf(AlertSection(R.string.alerts_today, todayRows), AlertSection(R.string.alerts_earlier, earlier))
+                .filter { it.rows.isNotEmpty() },
+            today = today,
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), AlertsState())
 
@@ -90,23 +99,29 @@ fun AlertsScreen(onOpenSettings: () -> Unit, onOpenHome: () -> Unit) {
     val vm = appViewModel { c, _ -> AlertsViewModel(c.reminderLogs) }
     val state by vm.state.collectAsStateWithLifecycle()
     val c = Xj.colors
+    val context = LocalContext.current
+    val texts = remember(context) { ReminderTexts(context) }
 
     Column(Modifier.fillMaxSize().background(c.surface)) {
-        TitleHeader("提醒") {
+        TitleHeader(stringResource(R.string.tab_alerts)) {
             if (state.unreadCount > 0) {
                 Text(
-                    "全部已读",
+                    stringResource(R.string.alerts_mark_all_read),
                     Modifier.clickable(role = Role.Button) { vm.markAllRead() }.padding(horizontal = 8.dp, vertical = 12.dp),
                     color = c.link,
                     fontSize = 15.sp,
                     fontWeight = FontWeight.Medium,
                 )
             }
-            CircleIconButton(XjIcons.Sliders, "提醒设置", onOpenSettings)
+            CircleIconButton(XjIcons.Sliders, stringResource(R.string.alerts_settings), onOpenSettings)
         }
         Row(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            SelectChip("全部", !state.unreadOnly, { vm.setUnreadOnly(false) })
-            SelectChip(if (state.unreadCount > 0) "未读 ${state.unreadCount}" else "未读", state.unreadOnly, { vm.setUnreadOnly(true) })
+            SelectChip(stringResource(R.string.filter_all), !state.unreadOnly, { vm.setUnreadOnly(false) })
+            SelectChip(
+                if (state.unreadCount > 0) stringResource(R.string.alerts_unread_count, state.unreadCount) else stringResource(R.string.alerts_unread),
+                state.unreadOnly,
+                { vm.setUnreadOnly(true) },
+            )
         }
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 16.dp)) {
             if (!state.loading && state.sections.isEmpty()) {
@@ -114,17 +129,17 @@ fun AlertsScreen(onOpenSettings: () -> Unit, onOpenHome: () -> Unit) {
                     Box(Modifier.background(c.ground).padding(12.dp)) {
                         EmptyState(
                             XjIcons.Bell,
-                            if (state.unreadOnly && state.total > 0) "没有未读提醒" else "还没有提醒",
-                            "快过期的物品会在每天固定时间合并成一条提醒",
+                            stringResource(if (state.unreadOnly && state.total > 0) R.string.alerts_no_unread else R.string.alerts_empty_title),
+                            stringResource(R.string.alerts_empty_text),
                         )
                     }
                 }
             }
             state.sections.forEach { section ->
-                item(key = section.title) { SectionTitle(section.title, Modifier.padding(start = 12.dp, top = 12.dp, bottom = 6.dp)) }
-                items(section.rows, key = { it.log.id }) { row ->
-                    AlertItem(row) {
-                        vm.markRead(row.log.id)
+                item(key = section.title) { SectionTitle(stringResource(section.title), Modifier.padding(start = 12.dp, top = 12.dp, bottom = 6.dp)) }
+                items(section.rows, key = { it.id }) { log ->
+                    AlertItem(log, texts, Fmt.stamp(res(), log.createdAt, state.today)) {
+                        vm.markRead(log.id)
                         onOpenHome()
                     }
                 }
@@ -134,9 +149,8 @@ fun AlertsScreen(onOpenSettings: () -> Unit, onOpenHome: () -> Unit) {
 }
 
 @Composable
-private fun AlertItem(row: AlertRow, onClick: () -> Unit) {
+private fun AlertItem(log: ReminderLog, texts: ReminderTexts, time: String, onClick: () -> Unit) {
     val c = Xj.colors
-    val log = row.log
     val (icon, color) = when (log.kind) {
         ReminderKind.SOON -> XjIcons.Bell to c.primary
         ReminderKind.EXPIRED -> XjIcons.Alert to c.danger
@@ -153,22 +167,23 @@ private fun AlertItem(row: AlertRow, onClick: () -> Unit) {
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(
                 buildAnnotatedString {
-                    withStyle(SpanStyle(fontWeight = FontWeight.Bold)) { append(log.title) }
-                    append("：")
-                    append(log.body)
+                    withStyle(SpanStyle(fontWeight = FontWeight.Bold)) { append(texts.title(log)) }
+                    append(stringResource(R.string.colon_separator))
+                    append(texts.body(log))
                 },
                 fontSize = 15.sp,
                 color = c.text,
             )
             Text(
-                row.time,
+                time,
                 fontSize = 13.sp,
                 fontWeight = if (log.read) FontWeight.Normal else FontWeight.Bold,
                 color = if (log.read) c.textMuted else c.link,
             )
         }
         if (!log.read) {
-            Box(Modifier.size(12.dp).clip(CircleShape).background(c.primary).semantics { contentDescription = "未读" })
+            val unread = stringResource(R.string.alerts_unread)
+            Box(Modifier.size(12.dp).clip(CircleShape).background(c.primary).semantics { contentDescription = unread })
         }
     }
 }
