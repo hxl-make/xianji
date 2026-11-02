@@ -1,0 +1,13 @@
+family=测试之家 members=[妈妈, Amy]
+joinedEvents=[Amy]
+item 妈妈喝完的牛奶 status=USED deleted=false by=妈妈 photo=null
+item Milk status=USED deleted=false by=Amy photo=null
+item Bread status=USED deleted=false by=Amy photo=null
+item Aspirin status=ACTIVE deleted=false by=Amy photo=null
+item Yogurt status=ACTIVE deleted=false by=Amy photo=null
+item Raisins status=ACTIVE deleted=false by=Amy photo=p_968271c0-3856-468a-9d3b-9905253b1a7a.jpg
+photos=[p_968271c0-3856-468a-9d3b-9905253b1a7a.jpg]
+mentionedMe=[]
+like 妈妈 -> Milk liked=true
+like Amy -> 妈妈喝完的牛奶 liked=true
+likedMe=[Amy]
