@@ -1,0 +1,8 @@
+family=测试之家 members=[妈妈, Amy]
+joinedEvents=[Amy]
+item 妈妈喝完的牛奶 status=USED deleted=false by=妈妈 photo=null
+item Milk status=USED deleted=false by=Amy photo=null
+photos=[]
+mentionedMe=[]
+like 妈妈 -> Milk liked=true
+likedMe=[]
