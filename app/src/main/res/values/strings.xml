@@ -103,6 +103,7 @@
     <string name="source_guessed">按包装上的日期推测，请核对</string>
     <string name="source_production_only">找到生产日期，请补上保质期</string>
     <string name="source_none">没有识别到日期</string>
+    <string name="source_shelf_only">保质期 %1$s，请补上生产日期</string>
 
     <!-- 底部导航、公共组件 -->
     <string name="tab_home">首页</string>
@@ -201,6 +202,9 @@
     <string name="edit_mode_production">生产日期 + 保质期</string>
     <string name="edit_pick_expiry">选择到期日</string>
     <string name="edit_shelf_amount">保质期数字</string>
+    <string name="edit_positive_shelf_life">保质期（大于 0）</string>
+    <string name="edit_missing_fields">请补全%1$s</string>
+    <string name="edit_locate_missing">定位到第一项</string>
     <string name="edit_computed_caption">按生产日期 + 保质期自动推算</string>
     <string name="edit_change_date">修改日期</string>
     <string name="edit_pick_date">选择日期</string>

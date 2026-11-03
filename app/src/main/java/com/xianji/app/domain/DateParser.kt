@@ -37,6 +37,7 @@ data class ParsedDates(
     val source: DateSource = DateSource.NONE,
     /** 识别时用到的原文片段，拍照页用来框出位置。 */
     val matched: List<String> = emptyList(),
+    val productionLabeled: Boolean = false,
 ) {
     val hasAnything: Boolean get() = expiry != null || production != null || shelfLife != null
 
@@ -184,7 +185,7 @@ object DateParser {
             val production = labeledProduction ?: unlabeled.firstOrNull { it.date.isBefore(expiry) }
             matched += labeledExpiry.raw
             production?.let { matched += it.raw }
-            return ParsedDates(expiry, production?.date, shelf?.first, opened, DateSource.LABELED, matched)
+            return ParsedDates(expiry, production?.date, shelf?.first, opened, DateSource.LABELED, matched, labeledProduction != null)
         }
 
         val rest = unlabeled.toMutableList()
@@ -204,10 +205,10 @@ object DateParser {
             return when {
                 later != null -> {
                     matched += later.raw
-                    ParsedDates(later.asExpiry, made, shelf?.first, opened, DateSource.GUESSED, matched)
+                    ParsedDates(later.asExpiry, made, shelf?.first, opened, DateSource.GUESSED, matched, labeledProduction != null)
                 }
-                shelf != null -> ParsedDates(shelf.first.expiryFrom(made), made, shelf.first, opened, DateSource.COMPUTED, matched)
-                else -> ParsedDates(null, made, null, opened, DateSource.PRODUCTION_ONLY, matched)
+                shelf != null -> ParsedDates(shelf.first.expiryFrom(made), made, shelf.first, opened, DateSource.COMPUTED, matched, labeledProduction != null)
+                else -> ParsedDates(null, made, null, opened, DateSource.PRODUCTION_ONLY, matched, labeledProduction != null)
             }
         }
 

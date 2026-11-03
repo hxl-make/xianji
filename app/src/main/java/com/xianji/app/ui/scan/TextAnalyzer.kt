@@ -51,7 +51,8 @@ fun nextLiveScan(previous: LiveScan?, text: Text, width: Int, height: Int): Live
     val now = SystemClock.elapsedRealtime()
     val parsed = DateParser.parse(text.text, LocalDate.now())
     if (parsed.expiry == null && parsed.production == null) {
-        return if (previous != null && now - previous.at < 2_500) previous else null
+        if (previous != null && now - previous.at < 2_500) return previous
+        if (parsed.shelfLife == null) return null
     }
     val keys = parsed.matched.map { it.replace(" ", "") }.filter { it.isNotEmpty() }
     val boxes = text.textBlocks.flatMap { it.lines }.filter { line ->

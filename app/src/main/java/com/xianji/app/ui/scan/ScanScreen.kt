@@ -91,6 +91,7 @@ import com.xianji.app.domain.DateParser
 import com.xianji.app.domain.Fmt
 import com.xianji.app.domain.ParsedDates
 import com.xianji.app.domain.ScanOutcome
+import com.xianji.app.domain.mergeScanDates
 import com.xianji.app.ui.await
 import com.xianji.app.ui.components.PrimaryButton
 import com.xianji.app.ui.explanation
@@ -99,6 +100,7 @@ import com.xianji.app.ui.theme.XjIcons
 import java.time.LocalDate
 import java.util.concurrent.Executors
 import kotlin.math.max
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -189,30 +191,32 @@ fun ScanScreen(
     }
     LaunchedEffect(torch, camera) { camera?.cameraControl?.enableTorch(torch) }
 
-    suspend fun finish(bitmap: Bitmap?) {
+    suspend fun finish(bitmap: Bitmap?, preview: ParsedDates? = null) {
         if (bitmap == null) {
             busy = false
             error = R.string.scan_photo_bad
             return
         }
-        val path = container.photos.save(bitmap)
         if (mode == ScanMode.PHOTO || recognizer == null) {
-            onPhotoResult(path)
+            onPhotoResult(container.photos.save(bitmap))
             return
         }
-        val still: ParsedDates? = runCatching {
+        val still = try {
             val input = withContext(Dispatchers.Default) { InputImage.fromBitmap(bitmap.scaledDown(2048), 0) }
             DateParser.parse(recognizer.process(input).await().text, LocalDate.now())
-        }.getOrNull()
-        val candidates = listOfNotNull(still, live?.parsed)
-        val best = candidates.firstOrNull { it.expiry != null } ?: candidates.firstOrNull { it.hasAnything } ?: still
-        onDateResult(ScanOutcome(path, best))
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            null
+        }
+        onDateResult(ScanOutcome(container.photos.save(bitmap), mergeScanDates(preview, still)))
     }
 
     fun shoot() {
         if (busy || camera == null) return
         busy = true
         error = null
+        val preview = live?.parsed
         imageCapture.takePicture(ContextCompat.getMainExecutor(context), object : ImageCapture.OnImageCapturedCallback() {
             override fun onCaptureSuccess(image: ImageProxy) {
                 scope.launch {
@@ -223,7 +227,7 @@ fun ScanScreen(
                             image.close()
                         }
                     }
-                    finish(bitmap)
+                    finish(bitmap, preview)
                 }
             }
 

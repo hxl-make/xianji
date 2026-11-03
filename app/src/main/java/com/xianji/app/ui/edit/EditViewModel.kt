@@ -2,6 +2,7 @@ package com.xianji.app.ui.edit
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.xianji.app.R
 import com.xianji.app.data.Category
 import com.xianji.app.data.FamilyRepository
 import com.xianji.app.data.Item
@@ -32,6 +33,13 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 enum class DateMode { EXPIRY, PRODUCTION }
+
+internal enum class RequiredField(val label: Int) {
+    EXPIRY(R.string.detail_expiry_date),
+    PRODUCTION(R.string.production_date),
+    SHELF_AMOUNT(R.string.edit_positive_shelf_life),
+    NAME(R.string.edit_name),
+}
 
 data class EditState(
     val loaded: Boolean = false,
@@ -89,7 +97,36 @@ data class EditState(
         DateMode.PRODUCTION -> productionDate?.let { p -> shelfLife?.expiryFrom(p) }
     }
 
-    val canSave: Boolean get() = loaded && name.isNotBlank() && computedExpiry != null
+    internal val missingFields: List<RequiredField> get() = buildList {
+        when (dateMode) {
+            DateMode.EXPIRY -> if (expiryDate == null) add(RequiredField.EXPIRY)
+            DateMode.PRODUCTION -> {
+                if (productionDate == null) add(RequiredField.PRODUCTION)
+                if (shelfLife == null) add(RequiredField.SHELF_AMOUNT)
+            }
+        }
+        if (name.isBlank()) add(RequiredField.NAME)
+    }
+
+    val canSave: Boolean get() = loaded && missingFields.isEmpty()
+
+    internal fun withScan(scan: ScanOutcome): EditState {
+        val p = scan.parsed ?: ParsedDates()
+        val fromProduction = p.source == DateSource.COMPUTED ||
+            (p.expiry == null && (p.production != null || p.shelfLife != null))
+        return copy(
+            photoPath = scan.photoPath,
+            scanFound = p.hasAnything,
+            scanResult = p,
+            dateMode = if (fromProduction) DateMode.PRODUCTION else DateMode.EXPIRY,
+            expiryDate = p.expiry,
+            productionDate = p.production,
+            shelfAmount = p.shelfLife?.amount?.toString() ?: "",
+            shelfUnit = p.shelfLife?.unit ?: ShelfUnit.MONTH,
+            openedEnabled = p.openedDays != null,
+            openedDays = p.openedDays ?: 30,
+        )
+    }
 }
 
 class EditViewModel(
@@ -240,22 +277,6 @@ class EditViewModel(
 
     override fun onCleared() {
         if (!_state.value.saved) newPhotos.forEach(photos::delete)
-    }
-
-    private fun EditState.withScan(scan: ScanOutcome): EditState {
-        val p = scan.parsed
-        val withPhoto = copy(photoPath = scan.photoPath, scanFound = p?.hasAnything == true, scanResult = p ?: ParsedDates())
-        if (p == null) return withPhoto
-        val fromProduction = p.source == DateSource.COMPUTED || p.source == DateSource.PRODUCTION_ONLY
-        return withPhoto.copy(
-            dateMode = if (fromProduction) DateMode.PRODUCTION else DateMode.EXPIRY,
-            expiryDate = p.expiry,
-            productionDate = p.production,
-            shelfAmount = p.shelfLife?.amount?.toString() ?: "",
-            shelfUnit = p.shelfLife?.unit ?: ShelfUnit.MONTH,
-            openedEnabled = p.openedDays != null,
-            openedDays = p.openedDays ?: 30,
-        )
     }
 
     private fun Item.toState(remindDefault: Int, timeLabel: String): EditState {

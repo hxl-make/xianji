@@ -1,5 +1,10 @@
 package com.xianji.app.ui.edit
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.repeatable
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -18,6 +23,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -33,8 +40,10 @@ import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -42,9 +51,14 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.error
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -81,16 +95,42 @@ import com.xianji.app.ui.unitName
 import java.time.LocalDate
 import java.time.ZoneOffset
 import java.time.temporal.ChronoUnit
+import kotlinx.coroutines.launch
 
 private enum class DateField { EXPIRY, PRODUCTION }
 
 private val OPENED_OPTIONS = listOf(7, 14, 30, 90, 180)
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun EditScreen(itemId: Long?, photoResult: String?, onPhotoConsumed: () -> Unit, onBack: () -> Unit, onTakePhoto: () -> Unit) {
     val vm = appViewModel { c, _ -> EditViewModel(c.items, c.settings, c.family, c.photos, c.members, c.pendingScan.also { c.pendingScan = null }, itemId) }
     val s by vm.state.collectAsStateWithLifecycle()
     var picking by remember { mutableStateOf<DateField?>(null) }
+    val missing = if (s.loaded) s.missingFields else emptyList()
+    val resources = res()
+    val names = missing.joinToString(stringResource(R.string.name_separator)) { resources.getString(it.label) }
+    val summary = stringResource(R.string.edit_missing_fields, names)
+    val locateLabel = stringResource(R.string.edit_locate_missing)
+    val firstMissing = remember { BringIntoViewRequester() }
+    val scope = rememberCoroutineScope()
+    var replay by remember { mutableIntStateOf(0) }
+    val borderAlpha = remember { Animatable(1f) }
+    val errorColor = Xj.colors.expiredFg
+    LaunchedEffect(missing, replay) {
+        if (missing.isNotEmpty()) {
+            borderAlpha.snapTo(1f)
+            borderAlpha.animateTo(0.3f, repeatable(4, tween(350), RepeatMode.Reverse))
+            borderAlpha.snapTo(1f)
+        }
+    }
+    fun markMissing(field: RequiredField): Modifier {
+        if (field !in missing) return Modifier
+        val target = if (field == missing.first()) Modifier.bringIntoViewRequester(firstMissing) else Modifier
+        val message = resources.getString(R.string.edit_missing_fields, resources.getString(field.label))
+        return target.border(2.dp, errorColor.copy(alpha = borderAlpha.value), RoundedCornerShape(10.dp))
+            .semantics { error(message) }
+    }
 
     LaunchedEffect(photoResult) {
         if (photoResult != null) {
@@ -107,15 +147,36 @@ fun EditScreen(itemId: Long?, photoResult: String?, onPhotoConsumed: () -> Unit,
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             if (s.loaded) {
-                DateCard(s, vm) { picking = it }
-                InfoCard(s, vm, onTakePhoto)
+                DateCard(s, vm, ::markMissing) { picking = it }
+                InfoCard(s, vm, markMissing(RequiredField.NAME), onTakePhoto)
                 if (s.category == Category.MEDICINE) DoseCard(s, vm)
                 PriceCard(s, vm)
                 RemindCard(s, vm)
             }
         }
         BottomActionBar {
-            PrimaryButton(stringResource(R.string.save), vm::save, Modifier.weight(1f), enabled = s.canSave)
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                if (missing.isEmpty()) {
+                    PrimaryButton(stringResource(R.string.save), vm::save, Modifier.fillMaxWidth(), enabled = s.canSave)
+                } else {
+                    Text(summary, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, color = errorColor, fontSize = 14.sp)
+                    PrimaryButton(
+                        stringResource(R.string.save),
+                        onClick = {
+                            scope.launch {
+                                firstMissing.bringIntoView()
+                                replay++
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth().semantics {
+                            stateDescription = summary
+                            onClick(label = locateLabel, action = null)
+                        },
+                        container = Xj.colors.control,
+                        content = Xj.colors.textMuted,
+                    )
+                }
+            }
         }
     }
 
@@ -129,7 +190,7 @@ fun EditScreen(itemId: Long?, photoResult: String?, onPhotoConsumed: () -> Unit,
 }
 
 @Composable
-private fun DateCard(s: EditState, vm: EditViewModel, onPick: (DateField) -> Unit) {
+private fun DateCard(s: EditState, vm: EditViewModel, markMissing: (RequiredField) -> Modifier, onPick: (DateField) -> Unit) {
     val c = Xj.colors
     val today = LocalDate.now()
     XCard {
@@ -155,6 +216,7 @@ private fun DateCard(s: EditState, vm: EditViewModel, onPick: (DateField) -> Uni
                 if (expiry == null) {
                     Row(
                         Modifier.fillMaxWidth().height(56.dp).clip(RoundedCornerShape(12.dp)).background(c.tint)
+                            .then(markMissing(RequiredField.EXPIRY))
                             .clickable(role = Role.Button) { onPick(DateField.EXPIRY) },
                         horizontalArrangement = Arrangement.Center,
                         verticalAlignment = Alignment.CenterVertically,
@@ -166,16 +228,22 @@ private fun DateCard(s: EditState, vm: EditViewModel, onPick: (DateField) -> Uni
                 } else {
                     ResultBox(expiry, today, s.remindDays, caption = null) { onPick(DateField.EXPIRY) }
                 }
+                if (s.productionDate != null) {
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        FieldLabel(stringResource(R.string.production_date))
+                        DateButton(s.productionDate) { onPick(DateField.PRODUCTION) }
+                    }
+                }
             }
             DateMode.PRODUCTION -> {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     FieldLabel(stringResource(R.string.production_date))
-                    DateButton(s.productionDate) { onPick(DateField.PRODUCTION) }
+                    DateButton(s.productionDate, markMissing(RequiredField.PRODUCTION)) { onPick(DateField.PRODUCTION) }
                 }
                 Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     FieldLabel(stringResource(R.string.shelf_life))
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        NumberField(s.shelfAmount, vm::setShelfAmount, stringResource(R.string.edit_shelf_amount))
+                        NumberField(s.shelfAmount, vm::setShelfAmount, stringResource(R.string.edit_shelf_amount), markMissing(RequiredField.SHELF_AMOUNT))
                         ShelfUnit.entries.forEach { unit -> SelectChip(unit.unitName(res()), s.shelfUnit == unit, { vm.setShelfUnit(unit) }) }
                     }
                 }
@@ -231,21 +299,24 @@ private fun ResultBox(expiry: LocalDate, today: LocalDate, remindDays: Int, capt
 }
 
 @Composable
-private fun DateButton(date: LocalDate?, onClick: () -> Unit) {
+private fun DateButton(date: LocalDate?, modifier: Modifier = Modifier, onClick: () -> Unit) {
     val c = Xj.colors
+    val text = date?.let { Fmt.date(res(), it) } ?: stringResource(R.string.edit_pick_date)
+    val description = stringResource(R.string.production_date) + stringResource(R.string.colon_separator) + text
     Row(
-        Modifier.fillMaxWidth().height(44.dp).clip(RoundedCornerShape(10.dp)).background(c.field)
+        Modifier.fillMaxWidth().height(44.dp).clip(RoundedCornerShape(10.dp)).background(c.field).then(modifier)
+            .semantics { contentDescription = description }
             .clickable(role = Role.Button, onClick = onClick).padding(horizontal = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Icon(XjIcons.Calendar, null, Modifier.size(18.dp), tint = c.textMuted)
-        Text(date?.let { Fmt.date(res(), it) } ?: stringResource(R.string.edit_pick_date), fontSize = 16.sp, color = if (date == null) c.textMuted else c.text)
+        Text(text, fontSize = 16.sp, color = if (date == null) c.textMuted else c.text)
     }
 }
 
 @Composable
-private fun NumberField(value: String, onChange: (String) -> Unit, description: String) {
+private fun NumberField(value: String, onChange: (String) -> Unit, description: String, modifier: Modifier) {
     val c = Xj.colors
     BasicTextField(
         value = value,
@@ -254,7 +325,7 @@ private fun NumberField(value: String, onChange: (String) -> Unit, description: 
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
         textStyle = TextStyle(fontSize = 16.sp, color = c.text, textAlign = TextAlign.Center),
         cursorBrush = SolidColor(c.primary),
-        modifier = Modifier.width(72.dp).height(44.dp).clip(RoundedCornerShape(10.dp)).background(c.field)
+        modifier = Modifier.width(72.dp).height(44.dp).clip(RoundedCornerShape(10.dp)).background(c.field).then(modifier)
             .semantics { contentDescription = description },
         decorationBox = { inner ->
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -267,7 +338,7 @@ private fun NumberField(value: String, onChange: (String) -> Unit, description: 
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun InfoCard(s: EditState, vm: EditViewModel, onTakePhoto: () -> Unit) {
+private fun InfoCard(s: EditState, vm: EditViewModel, nameModifier: Modifier, onTakePhoto: () -> Unit) {
     val c = Xj.colors
     XCard(spacing = 10.dp) {
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.Bottom) {
@@ -281,7 +352,7 @@ private fun InfoCard(s: EditState, vm: EditViewModel, onTakePhoto: () -> Unit) {
                     singleLine = true,
                     textStyle = TextStyle(fontSize = 16.sp, color = c.text),
                     cursorBrush = SolidColor(c.primary),
-                    modifier = Modifier.fillMaxWidth().height(44.dp).clip(RoundedCornerShape(10.dp)).background(c.field)
+                    modifier = Modifier.fillMaxWidth().height(44.dp).clip(RoundedCornerShape(10.dp)).background(c.field).then(nameModifier)
                         .semantics { contentDescription = nameLabel },
                     decorationBox = { inner ->
                         Box(Modifier.fillMaxSize().padding(horizontal = 12.dp), contentAlignment = Alignment.CenterStart) {

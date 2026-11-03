@@ -59,5 +59,6 @@ fun ParsedDates.explanation(res: Resources): String = when (source) {
     DateSource.COMPUTED -> res.getString(R.string.source_computed, shelfLife?.text(res) ?: "")
     DateSource.GUESSED -> res.getString(R.string.source_guessed)
     DateSource.PRODUCTION_ONLY -> res.getString(R.string.source_production_only)
-    DateSource.NONE -> res.getString(R.string.source_none)
+    DateSource.NONE -> shelfLife?.let { res.getString(R.string.source_shelf_only, it.text(res)) }
+        ?: res.getString(R.string.source_none)
 }
