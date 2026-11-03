@@ -1,5 +1,6 @@
 package com.xianji.app.ui.edit
 
+import androidx.compose.animation.core.EaseInOutSine
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
@@ -124,7 +125,7 @@ fun EditScreen(itemId: Long?, photoResult: String?, onPhotoConsumed: () -> Unit,
         rememberInfiniteTransition(label = "Missing fields").animateFloat(
             initialValue = 0.4f,
             targetValue = 1f,
-            animationSpec = infiniteRepeatable(tween(900), RepeatMode.Reverse),
+            animationSpec = infiniteRepeatable(tween(durationMillis = 1500, easing = EaseInOutSine), RepeatMode.Reverse),
             label = "Border opacity",
         )
     }
