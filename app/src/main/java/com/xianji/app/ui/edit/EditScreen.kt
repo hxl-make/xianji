@@ -1,8 +1,9 @@
 package com.xianji.app.ui.edit
 
-import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.repeatable
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -40,7 +41,6 @@ import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -48,7 +48,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.inset
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -63,6 +67,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -114,21 +119,31 @@ fun EditScreen(itemId: Long?, photoResult: String?, onPhotoConsumed: () -> Unit,
     val locateLabel = stringResource(R.string.edit_locate_missing)
     val firstMissing = remember { BringIntoViewRequester() }
     val scope = rememberCoroutineScope()
-    var replay by remember { mutableIntStateOf(0) }
-    val borderAlpha = remember { Animatable(1f) }
     val errorColor = Xj.colors.expiredFg
-    LaunchedEffect(missing, replay) {
-        if (missing.isNotEmpty()) {
-            borderAlpha.snapTo(1f)
-            borderAlpha.animateTo(0.3f, repeatable(4, tween(350), RepeatMode.Reverse))
-            borderAlpha.snapTo(1f)
+    val borderAlpha = if (missing.isEmpty()) null else {
+        rememberInfiniteTransition(label = "Missing fields").animateFloat(
+            initialValue = 0.4f,
+            targetValue = 1f,
+            animationSpec = infiniteRepeatable(tween(900), RepeatMode.Reverse),
+            label = "Border opacity",
+        )
+    }
+    fun missingOutline(radius: Dp): Modifier = Modifier.drawWithCache {
+        val stroke = Stroke(1.5.dp.toPx())
+        val halfStroke = stroke.width / 2
+        val corner = CornerRadius(radius.toPx() - halfStroke)
+        onDrawBehind {
+            inset(halfStroke) {
+                drawRoundRect(errorColor, cornerRadius = corner, alpha = borderAlpha?.value ?: 1f, style = stroke)
+            }
         }
     }
     fun markMissing(field: RequiredField): Modifier {
         if (field !in missing) return Modifier
         val target = if (field == missing.first()) Modifier.bringIntoViewRequester(firstMissing) else Modifier
         val message = resources.getString(R.string.edit_missing_fields, resources.getString(field.label))
-        return target.border(2.dp, errorColor.copy(alpha = borderAlpha.value), RoundedCornerShape(10.dp))
+        val radius = if (field == RequiredField.EXPIRY) 12.dp else 10.dp
+        return target.then(missingOutline(radius))
             .semantics { error(message) }
     }
 
@@ -159,14 +174,20 @@ fun EditScreen(itemId: Long?, photoResult: String?, onPhotoConsumed: () -> Unit,
                 if (missing.isEmpty()) {
                     PrimaryButton(stringResource(R.string.save), vm::save, Modifier.fillMaxWidth(), enabled = s.canSave)
                 } else {
-                    Text(summary, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, color = errorColor, fontSize = 14.sp)
+                    Row(
+                        Modifier.fillMaxWidth().background(Xj.colors.field, RoundedCornerShape(10.dp))
+                            .then(missingOutline(10.dp)).semantics { liveRegion = LiveRegionMode.Polite }
+                            .padding(horizontal = 12.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Icon(XjIcons.Info, null, Modifier.size(16.dp), tint = errorColor)
+                        Text(summary, color = Xj.colors.textSoft, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                    }
                     PrimaryButton(
                         stringResource(R.string.save),
                         onClick = {
-                            scope.launch {
-                                firstMissing.bringIntoView()
-                                replay++
-                            }
+                            scope.launch { firstMissing.bringIntoView() }
                         },
                         modifier = Modifier.fillMaxWidth().semantics {
                             stateDescription = summary
