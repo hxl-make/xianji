@@ -12,7 +12,6 @@ import com.xianji.app.data.MemberDao
 import com.xianji.app.data.ME_PLACEHOLDER
 import com.xianji.app.data.PhotoStore
 import com.xianji.app.data.SettingsRepository
-import com.xianji.app.domain.DateSource
 import com.xianji.app.domain.Dose
 import com.xianji.app.domain.DoseUnit
 import com.xianji.app.domain.FoodKind
@@ -20,8 +19,6 @@ import com.xianji.app.domain.Money
 import com.xianji.app.domain.Nutrition
 import com.xianji.app.domain.ParsedDates
 import com.xianji.app.domain.ScanOutcome
-import com.xianji.app.domain.ShelfLife
-import com.xianji.app.domain.ShelfUnit
 import com.xianji.app.ui.family.AvatarPerson
 import com.xianji.app.ui.family.toAvatarPerson
 import java.time.LocalDate
@@ -32,12 +29,8 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
-enum class DateMode { EXPIRY, PRODUCTION }
-
 internal enum class RequiredField(val label: Int) {
-    EXPIRY(R.string.detail_expiry_date),
-    PRODUCTION(R.string.production_date),
-    SHELF_AMOUNT(R.string.edit_positive_shelf_life),
+    EXPIRY(R.string.edit_best_before_date),
     NAME(R.string.edit_name),
 }
 
@@ -48,11 +41,8 @@ data class EditState(
     val category: Category = Category.FOOD,
     val location: Location = Category.FOOD.defaultLocation,
     val quantity: Int = 1,
-    val dateMode: DateMode = DateMode.EXPIRY,
     val expiryDate: LocalDate? = null,
     val productionDate: LocalDate? = null,
-    val shelfAmount: String = "",
-    val shelfUnit: ShelfUnit = ShelfUnit.MONTH,
     val remindDays: Int = Category.FOOD.defaultRemindDays,
     val remindDefault: Int = Category.FOOD.defaultRemindDays,
     val timeLabel: String = "9:00",
@@ -80,8 +70,6 @@ data class EditState(
     /** 可以选谁吃：自己在前，然后是家人；没加入家庭时只有自己。 */
     val people: List<AvatarPerson> = emptyList(),
 ) {
-    val shelfLife: ShelfLife? get() = shelfAmount.toIntOrNull()?.takeIf { it > 0 }?.let { ShelfLife(it, shelfUnit) }
-
     /** 营养算得上的类别（食品、饮品）才显示营养种类和净含量。 */
     val edible: Boolean get() = category == Category.FOOD || category == Category.DRINK
 
@@ -92,40 +80,34 @@ data class EditState(
         else -> FoodKind.entries.firstOrNull { it.name == food }
     }
 
-    val computedExpiry: LocalDate? get() = when (dateMode) {
-        DateMode.EXPIRY -> expiryDate
-        DateMode.PRODUCTION -> productionDate?.let { p -> shelfLife?.expiryFrom(p) }
-    }
+    val invalidDateOrder: Boolean get() = productionDate != null && expiryDate != null && productionDate > expiryDate
 
     internal val missingFields: List<RequiredField> get() = buildList {
-        when (dateMode) {
-            DateMode.EXPIRY -> if (expiryDate == null) add(RequiredField.EXPIRY)
-            DateMode.PRODUCTION -> {
-                if (productionDate == null) add(RequiredField.PRODUCTION)
-                if (shelfLife == null) add(RequiredField.SHELF_AMOUNT)
-            }
-        }
+        if (expiryDate == null) add(RequiredField.EXPIRY)
         if (name.isBlank()) add(RequiredField.NAME)
     }
 
-    val canSave: Boolean get() = loaded && missingFields.isEmpty()
+    val canSave: Boolean get() = loaded && missingFields.isEmpty() && !invalidDateOrder
 
     internal fun withScan(scan: ScanOutcome): EditState {
         val p = scan.parsed ?: ParsedDates()
-        val fromProduction = p.source == DateSource.COMPUTED ||
-            (p.expiry == null && (p.production != null || p.shelfLife != null))
         return copy(
             photoPath = scan.photoPath,
-            scanFound = p.hasAnything,
+            scanFound = p.expiry != null || p.production != null,
             scanResult = p,
-            dateMode = if (fromProduction) DateMode.PRODUCTION else DateMode.EXPIRY,
             expiryDate = p.expiry,
             productionDate = p.production,
-            shelfAmount = p.shelfLife?.amount?.toString() ?: "",
-            shelfUnit = p.shelfLife?.unit ?: ShelfUnit.MONTH,
             openedEnabled = p.openedDays != null,
             openedDays = p.openedDays ?: 30,
         )
+    }
+
+    /** 详情仍可显示包装上的原时长；手改日期后不沿用旧标签。 */
+    internal fun shelfLifeForSave(original: Item?): String? {
+        if (original != null) {
+            return original.shelfLife?.takeIf { original.productionDate == productionDate && original.expiryDate == expiryDate }
+        }
+        return scanResult?.takeIf { it.production == productionDate && it.expiry == expiryDate }?.shelfLife?.label
     }
 }
 
@@ -168,7 +150,7 @@ class EditViewModel(
                 original = existing
                 remindTouched = true
                 locationTouched = true
-                existing.toState(defaults.getValue(existing.category), s.timeLabel)
+                existing.toEditState(defaults.getValue(existing.category), s.timeLabel)
             } else {
                 val base = EditState(loaded = true, remindDays = defaults.getValue(Category.FOOD), remindDefault = defaults.getValue(Category.FOOD), timeLabel = s.timeLabel)
                 if (pending != null) base.withScan(pending) else base
@@ -195,11 +177,8 @@ class EditViewModel(
     }
 
     fun changeQuantity(delta: Int) = _state.update { it.copy(quantity = (it.quantity + delta).coerceIn(1, 99)) }
-    fun setDateMode(value: DateMode) = _state.update { it.copy(dateMode = value) }
     fun setExpiry(value: LocalDate) = _state.update { it.copy(expiryDate = value) }
-    fun setProduction(value: LocalDate) = _state.update { it.copy(productionDate = value) }
-    fun setShelfAmount(value: String) = _state.update { it.copy(shelfAmount = value.filter(Char::isDigit).take(4)) }
-    fun setShelfUnit(value: ShelfUnit) = _state.update { it.copy(shelfUnit = value) }
+    fun setProduction(value: LocalDate?) = _state.update { it.copy(productionDate = value) }
 
     fun setRemind(days: Int) {
         remindTouched = true
@@ -231,7 +210,7 @@ class EditViewModel(
 
     fun save() {
         val s = _state.value
-        val expiry = s.computedExpiry ?: return
+        val expiry = s.expiryDate ?: return
         if (!s.canSave) return
         viewModelScope.launch {
             val base = original
@@ -246,8 +225,8 @@ class EditViewModel(
                 location = s.location,
                 quantity = s.quantity,
                 expiryDate = expiry,
-                productionDate = s.productionDate?.takeIf { !it.isAfter(expiry) },
-                shelfLife = s.shelfLife?.label,
+                productionDate = s.productionDate,
+                shelfLife = s.shelfLifeForSave(base),
                 remindDays = s.remindDays,
                 openedShelfDays = opened,
                 openedDate = if (opened != null) base?.openedDate else null,
@@ -278,36 +257,29 @@ class EditViewModel(
     override fun onCleared() {
         if (!_state.value.saved) newPhotos.forEach(photos::delete)
     }
-
-    private fun Item.toState(remindDefault: Int, timeLabel: String): EditState {
-        val shelf = ShelfLife.fromLabel(shelfLife)
-        val fromProduction = productionDate != null && shelf != null && shelf.expiryFrom(productionDate) == expiryDate
-        return EditState(
-            loaded = true,
-            isNew = false,
-            name = name,
-            category = category,
-            location = location,
-            quantity = quantity,
-            dateMode = if (fromProduction) DateMode.PRODUCTION else DateMode.EXPIRY,
-            expiryDate = expiryDate,
-            productionDate = productionDate,
-            shelfAmount = shelf?.amount?.toString() ?: "",
-            shelfUnit = shelf?.unit ?: ShelfUnit.MONTH,
-            remindDays = remindDays,
-            remindDefault = remindDefault,
-            timeLabel = timeLabel,
-            openedEnabled = openedShelfDays != null,
-            openedDays = openedShelfDays ?: 30,
-            photoPath = photoPath,
-            priceText = Money.inputText(priceCents),
-            food = food,
-            gramsText = grams?.toString() ?: "",
-            doseEnabled = Dose.parseTimes(doseTimes).isNotEmpty(),
-            doseTimes = Dose.parseTimes(doseTimes).ifEmpty { Dose.defaultTimes(3) },
-            doseAmount = doseAmount ?: "1",
-            doseUnit = DoseUnit.of(doseUnit),
-            doseFor = doseFor ?: "",
-        )
-    }
 }
+
+internal fun Item.toEditState(remindDefault: Int, timeLabel: String) = EditState(
+    loaded = true,
+    isNew = false,
+    name = name,
+    category = category,
+    location = location,
+    quantity = quantity,
+    expiryDate = expiryDate,
+    productionDate = productionDate,
+    remindDays = remindDays,
+    remindDefault = remindDefault,
+    timeLabel = timeLabel,
+    openedEnabled = openedShelfDays != null,
+    openedDays = openedShelfDays ?: 30,
+    photoPath = photoPath,
+    priceText = Money.inputText(priceCents),
+    food = food,
+    gramsText = grams?.toString() ?: "",
+    doseEnabled = Dose.parseTimes(doseTimes).isNotEmpty(),
+    doseTimes = Dose.parseTimes(doseTimes).ifEmpty { Dose.defaultTimes(3) },
+    doseAmount = doseAmount ?: "1",
+    doseUnit = DoseUnit.of(doseUnit),
+    doseFor = doseFor ?: "",
+)

@@ -107,15 +107,11 @@
         <item quantity="one">%1$d year</item>
         <item quantity="other">%1$d years</item>
     </plurals>
-    <string name="shelf_unit_day">Days</string>
-    <string name="shelf_unit_month">Months</string>
-    <string name="shelf_unit_year">Years</string>
     <string name="source_labeled">Expiry date printed on the pack</string>
-    <string name="source_computed">Production date + %1$s shelf life</string>
+    <string name="source_computed">Expiry date calculated from the label. Please double-check.</string>
     <string name="source_guessed">Guessed from the dates on the pack. Please double-check.</string>
-    <string name="source_production_only">Found a production date. Please add the shelf life.</string>
+    <string name="source_production_only">Found the production date. Add the expiry date.</string>
     <string name="source_none">No date found</string>
-    <string name="source_shelf_only">Shelf life of %1$s. Add the production date.</string>
 
     <!-- 底部导航、公共组件 -->
     <string name="tab_home">Home</string>
@@ -215,17 +211,13 @@
     <string name="edit_title_new">Check the details</string>
     <string name="edit_title_edit">Edit item</string>
     <string name="edit_scan_found">From the photo · %1$s</string>
-    <string name="edit_scan_none">Couldn\'t find a date. Please enter it yourself.</string>
-    <string name="edit_mode_production">Made on + shelf life</string>
-    <string name="edit_pick_expiry">Choose expiry date</string>
-    <string name="edit_shelf_amount">Shelf life amount</string>
-    <string name="edit_positive_shelf_life">Shelf life (greater than zero)</string>
+    <string name="edit_scan_none">No dates found. Enter the expiry date.</string>
+    <string name="edit_best_before_date">Expiry date</string>
+    <string name="edit_invalid_date_order">The production date cannot be later than the expiry date.</string>
     <string name="edit_missing_fields">Still needed: %1$s</string>
     <string name="edit_locate_missing">Show the first missing field</string>
-    <string name="edit_computed_caption">Worked out from the production date and shelf life</string>
     <string name="edit_change_date">Change</string>
     <string name="edit_pick_date">Choose a date</string>
-    <string name="edit_number_hint">Number</string>
     <string name="edit_name">Name</string>
     <string name="edit_name_hint">e.g. milk, bread</string>
     <string name="edit_category">Category</string>

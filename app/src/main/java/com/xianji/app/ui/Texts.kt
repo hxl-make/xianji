@@ -41,24 +41,14 @@ fun ShelfUnit.text(res: Resources, amount: Int): String = when (this) {
     ShelfUnit.YEAR -> res.getQuantityString(R.plurals.shelf_years, amount, amount)
 }
 
-/** 选单位的按钮上只写单位。 */
-fun ShelfUnit.unitName(res: Resources): String = res.getString(
-    when (this) {
-        ShelfUnit.DAY -> R.string.shelf_unit_day
-        ShelfUnit.MONTH -> R.string.shelf_unit_month
-        ShelfUnit.YEAR -> R.string.shelf_unit_year
-    }
-)
-
 /** 「9 个月」「9 months」。 */
 fun ShelfLife.text(res: Resources): String = unit.text(res, amount)
 
 /** 识别结果是怎么得出来的。 */
 fun ParsedDates.explanation(res: Resources): String = when (source) {
     DateSource.LABELED -> res.getString(R.string.source_labeled)
-    DateSource.COMPUTED -> res.getString(R.string.source_computed, shelfLife?.text(res) ?: "")
+    DateSource.COMPUTED -> res.getString(R.string.source_computed)
     DateSource.GUESSED -> res.getString(R.string.source_guessed)
     DateSource.PRODUCTION_ONLY -> res.getString(R.string.source_production_only)
-    DateSource.NONE -> shelfLife?.let { res.getString(R.string.source_shelf_only, it.text(res)) }
-        ?: res.getString(R.string.source_none)
+    DateSource.NONE -> res.getString(R.string.source_none)
 }

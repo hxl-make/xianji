@@ -45,7 +45,7 @@ data class ParsedDates(
         DateSource.LABELED -> "包装上写的到期日"
         DateSource.COMPUTED -> "生产日期 + 保质期 ${shelfLife?.label}"
         DateSource.GUESSED -> "按包装上的日期推测，请核对"
-        DateSource.PRODUCTION_ONLY -> "找到生产日期，请补上保质期"
+        DateSource.PRODUCTION_ONLY -> "找到生产日期，请填写保质日期"
         DateSource.NONE -> "没有识别到日期"
     }
 }

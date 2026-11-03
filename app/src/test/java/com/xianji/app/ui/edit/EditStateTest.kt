@@ -1,11 +1,15 @@
 package com.xianji.app.ui.edit
 
+import com.xianji.app.data.Category
+import com.xianji.app.data.Item
+import com.xianji.app.data.Location
 import com.xianji.app.domain.DateParser
 import com.xianji.app.domain.ScanOutcome
 import com.xianji.app.domain.mergeScanDates
 import java.time.LocalDate
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -13,12 +17,12 @@ class EditStateTest {
     private val date = LocalDate.of(2026, 11, 3)
     private val blank = EditState(loaded = true)
 
-    @Test fun photoWithoutDatesKeepsShelfLifeAndAsksForProduction() {
+    @Test fun durationAloneStillNeedsBestBeforeDate() {
         val parsed = DateParser.parse("保质期 6 个月", date)
         val form = blank.withScan(ScanOutcome(null, parsed))
-        assertEquals("6", form.shelfAmount)
-        assertEquals(DateMode.PRODUCTION, form.dateMode)
-        assertEquals(listOf(RequiredField.PRODUCTION, RequiredField.NAME), form.missingFields)
+        assertFalse(form.scanFound)
+        assertNull(form.expiryDate)
+        assertEquals(listOf(RequiredField.EXPIRY, RequiredField.NAME), form.missingFields)
     }
 
     @Test fun complementaryDatesReachTheFormWithoutRequiringShelfLife() {
@@ -26,7 +30,7 @@ class EditStateTest {
         val parsed = mergeScanDates(DateParser.parse("生产日期 $date", date), DateParser.parse("EXP $expiry", date))
         val form = blank.withScan(ScanOutcome(null, parsed))
         assertEquals(date, form.productionDate)
-        assertEquals(expiry, form.computedExpiry)
+        assertEquals(expiry, form.expiryDate)
         assertEquals(listOf(RequiredField.NAME), form.missingFields)
     }
 
@@ -40,14 +44,40 @@ class EditStateTest {
         assertFalse(ready.copy(loaded = false).canSave)
     }
 
-    @Test fun productionModeIgnoresDirectExpiryAndRequiresPositiveShelfLife() {
-        val derived = blank.copy(dateMode = DateMode.PRODUCTION, name = "Milk", expiryDate = date)
-        assertEquals(listOf(RequiredField.PRODUCTION, RequiredField.SHELF_AMOUNT), derived.missingFields)
-        val made = derived.copy(productionDate = date, shelfAmount = "0")
-        assertEquals(listOf(RequiredField.SHELF_AMOUNT), made.missingFields)
-        assertFalse(made.canSave)
-        assertEquals(listOf(RequiredField.PRODUCTION), derived.copy(shelfAmount = "1").missingFields)
-        assertTrue(made.copy(shelfAmount = "1").canSave)
-        assertTrue(made.copy(dateMode = DateMode.EXPIRY).canSave)
+    @Test fun productionAfterBestBeforeCannotBeSilentlyDropped() {
+        val form = blank.copy(name = "Milk", expiryDate = date, productionDate = date.plusDays(1))
+        assertTrue(form.missingFields.isEmpty())
+        assertTrue(form.invalidDateOrder)
+        assertFalse(form.canSave)
+        assertTrue(form.copy(productionDate = date).canSave)
+        assertTrue(form.copy(productionDate = null).canSave)
+    }
+
+    @Test fun derivedScanDateCanBeEditedWithoutRecalculatingTheForm() {
+        val parsed = DateParser.parse("生产日期 $date 保质期 6 个月", date)
+        val form = blank.withScan(ScanOutcome(null, parsed))
+        assertEquals(date.plusMonths(6).minusDays(1), form.expiryDate)
+        assertEquals("6 个月", form.shelfLifeForSave(null))
+        val corrected = form.copy(productionDate = date.minusDays(1))
+        assertEquals(form.expiryDate, corrected.expiryDate)
+        assertNull(corrected.shelfLifeForSave(null))
+    }
+
+    @Test fun editingLegacyRecordsKeepsTheirActualDatesAndUntouchedShelfLabel() {
+        val item = Item(
+            name = "Milk", category = Category.DRINK, location = Location.FRIDGE, remindDays = 3,
+            productionDate = date, expiryDate = date.plusMonths(6).minusDays(1), shelfLife = "6 个月",
+        )
+        val form = item.toEditState(3, "9:00")
+        assertEquals(item.productionDate, form.productionDate)
+        assertEquals(item.expiryDate, form.expiryDate)
+        assertEquals(item.shelfLife, form.copy(name = "Tea").shelfLifeForSave(item))
+        assertNull(form.copy(expiryDate = item.expiryDate.plusDays(1)).shelfLifeForSave(item))
+        assertNull(form.copy(productionDate = null).shelfLifeForSave(item))
+
+        val stale = item.copy(shelfLife = "12 个月")
+        val unchanged = stale.toEditState(3, "9:00")
+        assertEquals(item.expiryDate, unchanged.expiryDate)
+        assertEquals(stale.shelfLife, unchanged.shelfLifeForSave(stale))
     }
 }
