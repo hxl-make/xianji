@@ -195,6 +195,7 @@
     <string name="edit_title_edit">编辑物品</string>
     <string name="edit_scan_found">从照片识别到 · %1$s</string>
     <string name="edit_scan_none">没有识别到日期，请填写保质日期</string>
+    <string name="edit_scan_kept">这张照片未识别到日期，已保留原日期</string>
     <string name="edit_best_before_date">保质日期</string>
     <string name="edit_invalid_date_order">生产日期不能晚于保质日期</string>
     <string name="edit_missing_fields">请补全%1$s</string>

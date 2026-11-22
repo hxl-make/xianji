@@ -18,7 +18,6 @@ import androidx.camera.core.ImageCapture
 import androidx.camera.core.ImageCaptureException
 import androidx.camera.core.ImageProxy
 import androidx.camera.core.Preview
-import androidx.camera.core.UseCase
 import androidx.camera.core.resolutionselector.AspectRatioStrategy
 import androidx.camera.core.resolutionselector.ResolutionSelector
 import androidx.camera.core.resolutionselector.ResolutionStrategy
@@ -116,7 +115,6 @@ fun ScanScreen(
     mode: ScanMode,
     onClose: () -> Unit,
     onDateResult: (ScanOutcome) -> Unit,
-    onPhotoResult: (String) -> Unit,
     onManual: () -> Unit,
 ) {
     val context = LocalContext.current
@@ -136,12 +134,12 @@ fun ScanScreen(
 
     LightSystemBarIcons()
 
-    val recognizer = remember { if (mode == ScanMode.DATE) TextRecognition.getClient(ChineseTextRecognizerOptions.Builder().build()) else null }
+    val recognizer = remember { TextRecognition.getClient(ChineseTextRecognizerOptions.Builder().build()) }
     val executor = remember { Executors.newSingleThreadExecutor() }
     DisposableEffect(Unit) {
         onDispose {
             executor.shutdown()
-            recognizer?.close()
+            recognizer.close()
         }
     }
 
@@ -163,27 +161,35 @@ fun ScanScreen(
         DisposableEffect(lifecycleOwner) {
             val future = ProcessCameraProvider.getInstance(context)
             var analysis: ImageAnalysis? = null
+            var disposed = false
             future.addListener({
+                if (disposed) return@addListener
                 val provider = future.get()
                 val preview = Preview.Builder().setResolutionSelector(selector(null, null)).build()
                     .also { it.setSurfaceProvider(previewView.surfaceProvider) }
-                val cases = mutableListOf<UseCase>(preview, imageCapture)
-                if (recognizer != null) {
-                    analysis = ImageAnalysis.Builder()
-                        .setResolutionSelector(selector(Size(1280, 960), ResolutionStrategy.FALLBACK_RULE_CLOSEST_HIGHER_THEN_LOWER))
-                        .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
-                        .build()
-                        .also { a ->
-                            a.setAnalyzer(executor, TextAnalyzer(recognizer) { text, w, h -> live = nextLiveScan(live, text, w, h) })
-                            cases += a
-                        }
-                }
+                val imageAnalysis = ImageAnalysis.Builder()
+                    .setResolutionSelector(selector(Size(1280, 960), ResolutionStrategy.FALLBACK_RULE_CLOSEST_HIGHER_THEN_LOWER))
+                    .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
+                    .build()
+                    .also { a ->
+                        a.setAnalyzer(executor, TextAnalyzer(recognizer) { text, w, h -> live = nextLiveScan(live, text, w, h) })
+                    }
+                analysis = imageAnalysis
                 runCatching {
                     provider.unbindAll()
-                    camera = provider.bindToLifecycle(lifecycleOwner, CameraSelector.DEFAULT_BACK_CAMERA, *cases.toTypedArray())
+                    val back = CameraSelector.DEFAULT_BACK_CAMERA
+                    camera = try {
+                        provider.bindToLifecycle(lifecycleOwner, back, preview, imageCapture, imageAnalysis)
+                    } catch (_: IllegalArgumentException) {
+                        // 有些相机不能同时绑定三个输出，仍可拍照并识别成片。
+                        imageAnalysis.clearAnalyzer()
+                        provider.unbindAll()
+                        provider.bindToLifecycle(lifecycleOwner, back, preview, imageCapture)
+                    }
                 }.onFailure { error = R.string.scan_camera_failed }
             }, ContextCompat.getMainExecutor(context))
             onDispose {
+                disposed = true
                 analysis?.clearAnalyzer()
                 if (future.isDone) runCatching { future.get().unbindAll() }
             }
@@ -195,10 +201,6 @@ fun ScanScreen(
         if (bitmap == null) {
             busy = false
             error = R.string.scan_photo_bad
-            return
-        }
-        if (mode == ScanMode.PHOTO || recognizer == null) {
-            onPhotoResult(container.photos.save(bitmap))
             return
         }
         val still = try {
@@ -251,7 +253,7 @@ fun ScanScreen(
             Box(Modifier.weight(1f).fillMaxWidth()) {
                 if (granted) {
                     AndroidView(factory = { previewView }, modifier = Modifier.fillMaxSize())
-                    Overlay(if (mode == ScanMode.DATE) live else null, showFrame = mode == ScanMode.DATE)
+                    Overlay(live)
                 } else {
                     PermissionPane(
                         asked = asked,
@@ -278,7 +280,7 @@ fun ScanScreen(
 
                 if (granted) {
                     Text(
-                        stringResource(error ?: if (mode == ScanMode.DATE) R.string.scan_hint_date else R.string.scan_hint_photo),
+                        stringResource(error ?: R.string.scan_hint_date),
                         Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(top = 76.dp)
                             .clip(RoundedCornerShape(18.dp)).background(Color.Black.copy(alpha = 0.6f))
                             .padding(horizontal = 14.dp, vertical = 8.dp),
@@ -288,7 +290,7 @@ fun ScanScreen(
                 }
 
                 val result = live?.parsed
-                if (mode == ScanMode.DATE && result != null) {
+                if (result != null) {
                     LiveResultCard(result, onUse = ::shoot, Modifier.align(Alignment.BottomCenter).padding(12.dp))
                 }
             }
@@ -306,7 +308,7 @@ fun ScanScreen(
             Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.55f)), contentAlignment = Alignment.Center) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     CircularProgressIndicator(color = Color.White)
-                    Text(stringResource(if (mode == ScanMode.DATE) R.string.scan_recognizing else R.string.scan_saving), color = Color.White, fontSize = 15.sp)
+                    Text(stringResource(R.string.scan_recognizing), color = Color.White, fontSize = 15.sp)
                 }
             }
         }
@@ -343,23 +345,21 @@ private fun LightSystemBarIcons() {
 
 /** 取景框四个角 + 识别到的日期位置。 */
 @Composable
-private fun Overlay(live: LiveScan?, showFrame: Boolean) {
+private fun Overlay(live: LiveScan?) {
     Canvas(Modifier.fillMaxSize()) {
-        if (showFrame) {
-            val w = size.width * 0.84f
-            val h = size.height * 0.2f
-            val left = (size.width - w) / 2f
-            val top = size.height * 0.4f - h / 2f
-            val arm = 28.dp.toPx()
-            val stroke = Stroke(width = 4.dp.toPx(), cap = StrokeCap.Round)
-            val corners = Path().apply {
-                moveTo(left, top + arm); lineTo(left, top); lineTo(left + arm, top)
-                moveTo(left + w - arm, top); lineTo(left + w, top); lineTo(left + w, top + arm)
-                moveTo(left, top + h - arm); lineTo(left, top + h); lineTo(left + arm, top + h)
-                moveTo(left + w - arm, top + h); lineTo(left + w, top + h); lineTo(left + w, top + h - arm)
-            }
-            drawPath(corners, Color.White, style = stroke)
+        val w = size.width * 0.84f
+        val h = size.height * 0.2f
+        val left = (size.width - w) / 2f
+        val top = size.height * 0.4f - h / 2f
+        val arm = 28.dp.toPx()
+        val stroke = Stroke(width = 4.dp.toPx(), cap = StrokeCap.Round)
+        val corners = Path().apply {
+            moveTo(left, top + arm); lineTo(left, top); lineTo(left + arm, top)
+            moveTo(left + w - arm, top); lineTo(left + w, top); lineTo(left + w, top + arm)
+            moveTo(left, top + h - arm); lineTo(left, top + h); lineTo(left + arm, top + h)
+            moveTo(left + w - arm, top + h); lineTo(left + w, top + h); lineTo(left + w, top + h - arm)
         }
+        drawPath(corners, Color.White, style = stroke)
         if (live != null && live.width > 0 && live.height > 0) {
             // 预览和分析画面都是 4:3、居中裁切，按同样的比例换算坐标
             val scale = max(size.width / live.width, size.height / live.height)

@@ -29,6 +29,7 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.xianji.app.R
 import com.xianji.app.XianjiApp
+import com.xianji.app.domain.ScanOutcome
 import com.xianji.app.ui.alerts.AlertsScreen
 import com.xianji.app.ui.components.BottomBar
 import com.xianji.app.ui.components.Tab
@@ -70,7 +71,7 @@ private object Routes {
     fun detail(id: Long) = "detail/$id"
 }
 
-private const val PHOTO_RESULT = "photo"
+private const val RETAKE_RESULT = "retakeResult"
 
 private val TABS = listOf(
     Tab(Routes.HOME, R.string.tab_home, XjIcons.Home),
@@ -162,12 +163,13 @@ fun AppNav(startTab: String? = null) {
                     mode = mode,
                     onClose = { nav.popBackStack() },
                     onDateResult = { outcome ->
-                        container.pendingScan = outcome
-                        nav.navigate(Routes.edit()) { popUpTo(Routes.SCAN) { inclusive = true } }
-                    },
-                    onPhotoResult = { path ->
-                        nav.previousBackStackEntry?.savedStateHandle?.set(PHOTO_RESULT, path)
-                        nav.popBackStack()
+                        if (mode == ScanMode.PHOTO) {
+                            nav.previousBackStackEntry?.savedStateHandle?.set(RETAKE_RESULT, outcome)
+                            nav.popBackStack()
+                        } else {
+                            container.pendingScan = outcome
+                            nav.navigate(Routes.edit()) { popUpTo(Routes.SCAN) { inclusive = true } }
+                        }
                     },
                     onManual = {
                         container.pendingScan = null
@@ -177,11 +179,11 @@ fun AppNav(startTab: String? = null) {
             }
 
             composable(Routes.EDIT, arguments = listOf(navArgument("itemId") { type = NavType.LongType; defaultValue = -1L })) { e ->
-                val photo by e.savedStateHandle.getStateFlow<String?>(PHOTO_RESULT, null).collectAsStateWithLifecycle()
+                val photo by e.savedStateHandle.getStateFlow<ScanOutcome?>(RETAKE_RESULT, null).collectAsStateWithLifecycle()
                 EditScreen(
                     itemId = e.arguments?.getLong("itemId")?.takeIf { it > 0 },
                     photoResult = photo,
-                    onPhotoConsumed = { e.savedStateHandle[PHOTO_RESULT] = null },
+                    onPhotoConsumed = { e.savedStateHandle[RETAKE_RESULT] = null },
                     onBack = { nav.popBackStack() },
                     onTakePhoto = { nav.navigate(Routes.scan(photo = true)) },
                 )

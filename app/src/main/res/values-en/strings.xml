@@ -212,6 +212,7 @@
     <string name="edit_title_edit">Edit item</string>
     <string name="edit_scan_found">From the photo · %1$s</string>
     <string name="edit_scan_none">No dates found. Enter the expiry date.</string>
+    <string name="edit_scan_kept">No dates found in this photo. Existing dates were kept.</string>
     <string name="edit_best_before_date">Expiry date</string>
     <string name="edit_invalid_date_order">The production date cannot be later than the expiry date.</string>
     <string name="edit_missing_fields">Still needed: %1$s</string>

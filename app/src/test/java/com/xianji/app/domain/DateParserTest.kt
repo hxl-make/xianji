@@ -23,6 +23,13 @@ class DateParserTest {
         assertEquals(DateSource.LABELED, r.source)
     }
 
+    @Test fun printedBestBeforeKeepsItsRoleEvenAfterItHasPassed() {
+        val r = parse("保质日期：2026-10-12")
+        assertEquals(LocalDate.of(2026, 10, 12), r.expiry)
+        assertEquals(DateSource.LABELED, r.source)
+        assertNull(r.production)
+    }
+
     @Test fun compactDateWithDays() {
         val r = parse("生产日期20261020 保质期14天")
         assertEquals(LocalDate.of(2026, 11, 2), r.expiry)

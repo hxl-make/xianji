@@ -70,6 +70,7 @@ import com.xianji.app.data.Category
 import com.xianji.app.data.Location
 import com.xianji.app.domain.Fmt
 import com.xianji.app.domain.REMIND_OPTIONS
+import com.xianji.app.domain.ScanOutcome
 import com.xianji.app.domain.daysBadge
 import com.xianji.app.domain.freshnessOf
 import com.xianji.app.domain.remindLabel
@@ -100,7 +101,7 @@ private val OPENED_OPTIONS = listOf(7, 14, 30, 90, 180)
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun EditScreen(itemId: Long?, photoResult: String?, onPhotoConsumed: () -> Unit, onBack: () -> Unit, onTakePhoto: () -> Unit) {
+fun EditScreen(itemId: Long?, photoResult: ScanOutcome?, onPhotoConsumed: () -> Unit, onBack: () -> Unit, onTakePhoto: () -> Unit) {
     val vm = appViewModel { c, _ -> EditViewModel(c.items, c.settings, c.family, c.photos, c.members, c.pendingScan.also { c.pendingScan = null }, itemId) }
     val s by vm.state.collectAsStateWithLifecycle()
     var picking by remember { mutableStateOf<DateField?>(null) }
@@ -141,8 +142,8 @@ fun EditScreen(itemId: Long?, photoResult: String?, onPhotoConsumed: () -> Unit,
         return fieldError(message, orderError == null && field == missing.first())
     }
 
-    LaunchedEffect(photoResult) {
-        if (photoResult != null) {
+    LaunchedEffect(photoResult, s.loaded) {
+        if (photoResult != null && s.loaded) {
             vm.setPhoto(photoResult)
             onPhotoConsumed()
         }
@@ -205,10 +206,17 @@ private fun DateCard(
     XCard {
         val scan = s.scanResult
         if (scan != null) {
+            val scanText = when {
+                s.scanFound && scan.production != null && scan.expiry == null && s.expiryDate != null ->
+                    stringResource(R.string.edit_scan_found, stringResource(R.string.scan_made_on, Fmt.date(res(), scan.production)))
+                s.scanFound -> stringResource(R.string.edit_scan_found, scan.explanation(res()))
+                s.expiryDate != null -> stringResource(R.string.edit_scan_kept)
+                else -> stringResource(R.string.edit_scan_none)
+            }
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 Icon(XjIcons.Scan, null, Modifier.size(16.dp), tint = if (s.scanFound) c.textMuted else c.soonFg)
                 Text(
-                    if (s.scanFound) stringResource(R.string.edit_scan_found, scan.explanation(res())) else stringResource(R.string.edit_scan_none),
+                    scanText,
                     fontSize = 13.sp,
                     color = if (s.scanFound) c.textMuted else c.soonFg,
                 )

@@ -1,5 +1,6 @@
 package com.xianji.app.domain
 
+import java.io.Serializable
 import java.time.LocalDate
 import java.time.temporal.ChronoUnit
 import java.time.temporal.TemporalAdjusters
@@ -7,7 +8,7 @@ import kotlin.math.abs
 
 enum class ShelfUnit(val label: String) { DAY("天"), MONTH("个月"), YEAR("年") }
 
-data class ShelfLife(val amount: Int, val unit: ShelfUnit) {
+data class ShelfLife(val amount: Int, val unit: ShelfUnit) : Serializable {
     val label: String get() = "$amount ${unit.label}"
 
     /** 到期日 = 生产日期 + 保质期 - 1 天（生产当天算第一天）。 */
@@ -38,7 +39,7 @@ data class ParsedDates(
     /** 识别时用到的原文片段，拍照页用来框出位置。 */
     val matched: List<String> = emptyList(),
     val productionLabeled: Boolean = false,
-) {
+) : Serializable {
     val hasAnything: Boolean get() = expiry != null || production != null || shelfLife != null
 
     val explanation: String get() = when (source) {
@@ -133,7 +134,7 @@ object DateParser {
     private val OPENED = Regex("开(?:封|启|瓶|袋)后[^\\d\\n]{0,8}?(\\d{1,3}|$CN_NUM)$WS*(天|日|周|星期|个月|月)")
 
     private val EXPIRY_KEYS = listOf(
-        "有效期至", "有效期到", "有效日期", "有效期限", "有效期", "保质期至", "保质期到", "保质期", "到期日期", "到期日", "到期",
+        "有效期至", "有效期到", "有效日期", "有效期限", "有效期", "保质期至", "保质期到", "保质日期", "保质期", "到期日期", "到期日", "到期",
         "失效日期", "失效期", "截止日期", "限用日期", "此日期前", "最佳食用", "赏味期限", "消费期限", "使用期限",
         "유통기한", "소비기한",
         "EXP", "EXPIRY DATE", "EXPIRATION DATE", "EXPIRY", "EXPIRES", "EXPIRATION",

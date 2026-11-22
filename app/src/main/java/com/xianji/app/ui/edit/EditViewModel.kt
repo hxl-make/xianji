@@ -12,6 +12,7 @@ import com.xianji.app.data.MemberDao
 import com.xianji.app.data.ME_PLACEHOLDER
 import com.xianji.app.data.PhotoStore
 import com.xianji.app.data.SettingsRepository
+import com.xianji.app.domain.DateSource
 import com.xianji.app.domain.Dose
 import com.xianji.app.domain.DoseUnit
 import com.xianji.app.domain.FoodKind
@@ -19,6 +20,7 @@ import com.xianji.app.domain.Money
 import com.xianji.app.domain.Nutrition
 import com.xianji.app.domain.ParsedDates
 import com.xianji.app.domain.ScanOutcome
+import com.xianji.app.domain.mergeScanDates
 import com.xianji.app.ui.family.AvatarPerson
 import com.xianji.app.ui.family.toAvatarPerson
 import java.time.LocalDate
@@ -34,6 +36,16 @@ internal enum class RequiredField(val label: Int) {
     NAME(R.string.edit_name),
 }
 
+enum class EditDateOrigin {
+    UNKNOWN, SCANNED, MANUAL;
+
+    fun acceptsScan(current: LocalDate?, candidate: LocalDate?, labeled: Boolean): Boolean = when (this) {
+        UNKNOWN -> candidate != null && (current == null || labeled)
+        SCANNED -> true // 合并也可能清除被更明确的标签纠正了角色的旧日期。
+        MANUAL -> false
+    }
+}
+
 data class EditState(
     val loaded: Boolean = false,
     val isNew: Boolean = true,
@@ -43,15 +55,17 @@ data class EditState(
     val quantity: Int = 1,
     val expiryDate: LocalDate? = null,
     val productionDate: LocalDate? = null,
+    val expiryOrigin: EditDateOrigin = EditDateOrigin.UNKNOWN,
+    val productionOrigin: EditDateOrigin = EditDateOrigin.UNKNOWN,
     val remindDays: Int = Category.FOOD.defaultRemindDays,
     val remindDefault: Int = Category.FOOD.defaultRemindDays,
     val timeLabel: String = "9:00",
     val openedEnabled: Boolean = false,
     val openedDays: Int = 30,
     val photoPath: String? = null,
-    /** 识别结果；为空表示不是从拍照进来的。 */
+    /** 已采纳的识别依据；手工输入和被舍弃的读数不放进这里。 */
     val scanResult: ParsedDates? = null,
-    val scanFound: Boolean = false,
+    val lastPhotoUnreadable: Boolean = false,
     val saved: Boolean = false,
     /** 价格输入框的文字（元），见 [Money.parse]。 */
     val priceText: String = "",
@@ -81,6 +95,7 @@ data class EditState(
     }
 
     val invalidDateOrder: Boolean get() = productionDate != null && expiryDate != null && productionDate > expiryDate
+    val scanFound: Boolean get() = !lastPhotoUnreadable && (scanResult?.production != null || scanResult?.expiry != null)
 
     internal val missingFields: List<RequiredField> get() = buildList {
         if (expiryDate == null) add(RequiredField.EXPIRY)
@@ -90,24 +105,85 @@ data class EditState(
     val canSave: Boolean get() = loaded && missingFields.isEmpty() && !invalidDateOrder
 
     internal fun withScan(scan: ScanOutcome): EditState {
-        val p = scan.parsed ?: ParsedDates()
+        if (scan.photoPath == null && scan.parsed == null) return this
+        if (scan.parsed?.hasAnything != true) {
+            return copy(photoPath = scan.photoPath ?: photoPath, scanResult = scanResult ?: scan.parsed ?: ParsedDates(), lastPhotoUnreadable = true)
+        }
+        val previous = acceptedScanDates()
+        val p = mergeScanDates(previous, scan.parsed) ?: ParsedDates()
+        // 旧记录没有识别来源，只有明确标签能纠正已有日期；本次手工修改（包括清空）始终保留。
+        val useProduction = productionOrigin.acceptsScan(productionDate, p.production, p.productionLabeled)
+        val production = if (useProduction) p.production else productionDate
+        val calculated = if (p.source != DateSource.LABELED) production?.let { p.shelfLife?.expiryFrom(it) } else null
+        val candidateExpiry = when {
+            calculated != null -> calculated
+            p.source == DateSource.COMPUTED -> null
+            else -> p.expiry
+        }
+        val expirySource = if (calculated != null) DateSource.COMPUTED else p.source
+        val useExpiry = expiryOrigin.acceptsScan(expiryDate, candidateExpiry, expirySource == DateSource.LABELED)
+        val expiry = if (useExpiry) candidateExpiry else expiryDate
+        // 换图不能破坏用户已有的有效日期组合；缺另一端时则保留新读数，交给表单提示核对。
+        if (productionDate != null && expiryDate != null && !invalidDateOrder &&
+            production != null && expiry != null && production > expiry
+        ) {
+            return copy(photoPath = scan.photoPath ?: photoPath, lastPhotoUnreadable = false)
+        }
+        val acceptedExpiry = candidateExpiry.takeIf { useExpiry }
+        val acceptedProduction = p.production.takeIf { useProduction }
+        val accepted = p.copy(
+            expiry = acceptedExpiry,
+            production = acceptedProduction,
+            source = when {
+                acceptedExpiry != null -> expirySource
+                acceptedProduction != null -> DateSource.PRODUCTION_ONLY
+                else -> DateSource.NONE
+            },
+            productionLabeled = acceptedProduction != null && p.productionLabeled,
+        )
         return copy(
-            photoPath = scan.photoPath,
-            scanFound = p.expiry != null || p.production != null,
-            scanResult = p,
-            expiryDate = p.expiry,
-            productionDate = p.production,
-            openedEnabled = p.openedDays != null,
-            openedDays = p.openedDays ?: 30,
+            photoPath = scan.photoPath ?: photoPath,
+            lastPhotoUnreadable = false,
+            scanResult = accepted.takeIf { acceptedExpiry != null || acceptedProduction != null || (p.expiry == null && p.production == null) },
+            expiryDate = expiry,
+            productionDate = production,
+            expiryOrigin = if (useExpiry) EditDateOrigin.SCANNED else expiryOrigin,
+            productionOrigin = if (useProduction) EditDateOrigin.SCANNED else productionOrigin,
+        )
+    }
+
+    internal fun withExpiry(value: LocalDate): EditState =
+        copy(expiryDate = value, expiryOrigin = EditDateOrigin.MANUAL).withAcceptedScanDates()
+
+    internal fun withProduction(value: LocalDate?): EditState = copy(
+        productionDate = value,
+        productionOrigin = EditDateOrigin.MANUAL,
+        // 手改生产日后保留独立到期值，不再把旧计算公式当作它的来源。
+        expiryOrigin = if (expiryOrigin == EditDateOrigin.SCANNED && scanResult?.source == DateSource.COMPUTED) EditDateOrigin.UNKNOWN else expiryOrigin,
+    ).withAcceptedScanDates()
+
+    private fun withAcceptedScanDates(): EditState = copy(scanResult = acceptedScanDates())
+
+    private fun acceptedScanDates(): ParsedDates? {
+        val p = scanResult ?: return null
+        val expiry = p.expiry?.takeIf { expiryOrigin == EditDateOrigin.SCANNED && it == expiryDate }
+        val production = p.production?.takeIf { productionOrigin == EditDateOrigin.SCANNED && it == productionDate }
+        if (expiry == null && production == null) return p.takeIf { it.expiry == null && it.production == null }
+        return p.copy(
+            expiry = expiry,
+            production = production,
+            source = if (expiry != null) p.source else DateSource.PRODUCTION_ONLY,
+            productionLabeled = production != null && p.productionLabeled,
         )
     }
 
     /** 详情仍可显示包装上的原时长；手改日期后不沿用旧标签。 */
     internal fun shelfLifeForSave(original: Item?): String? {
-        if (original != null) {
-            return original.shelfLife?.takeIf { original.productionDate == productionDate && original.expiryDate == expiryDate }
-        }
-        return scanResult?.takeIf { it.production == productionDate && it.expiry == expiryDate }?.shelfLife?.label
+        val parsed = scanResult
+        val matchesProduction = parsed?.production == productionDate ||
+            (parsed?.source == DateSource.COMPUTED && productionDate != null && parsed.shelfLife?.expiryFrom(productionDate) == expiryDate)
+        val scannedLabel = parsed?.takeIf { it.expiry == expiryDate && matchesProduction }?.shelfLife?.label
+        return scannedLabel ?: original?.takeIf { it.productionDate == productionDate && it.expiryDate == expiryDate }?.shelfLife
     }
 }
 
@@ -153,7 +229,12 @@ class EditViewModel(
                 existing.toEditState(defaults.getValue(existing.category), s.timeLabel)
             } else {
                 val base = EditState(loaded = true, remindDays = defaults.getValue(Category.FOOD), remindDefault = defaults.getValue(Category.FOOD), timeLabel = s.timeLabel)
-                if (pending != null) base.withScan(pending) else base
+                if (pending != null) {
+                    base.withScan(pending).copy(
+                        openedEnabled = pending.parsed?.openedDays != null,
+                        openedDays = pending.parsed?.openedDays ?: 30,
+                    )
+                } else base
             }
             _state.value = loaded.copy(people = people, doseFor = loaded.doseFor.ifEmpty { me.myId })
         }
@@ -177,8 +258,8 @@ class EditViewModel(
     }
 
     fun changeQuantity(delta: Int) = _state.update { it.copy(quantity = (it.quantity + delta).coerceIn(1, 99)) }
-    fun setExpiry(value: LocalDate) = _state.update { it.copy(expiryDate = value) }
-    fun setProduction(value: LocalDate?) = _state.update { it.copy(productionDate = value) }
+    fun setExpiry(value: LocalDate) = _state.update { it.withExpiry(value) }
+    fun setProduction(value: LocalDate?) = _state.update { it.withProduction(value) }
 
     fun setRemind(days: Int) {
         remindTouched = true
@@ -203,9 +284,9 @@ class EditViewModel(
         s.copy(doseTimes = times.distinct().sorted())
     }
 
-    fun setPhoto(path: String) {
-        newPhotos += path
-        _state.update { it.copy(photoPath = path) }
+    fun setPhoto(outcome: ScanOutcome) {
+        outcome.photoPath?.takeIf { it != original?.photoPath }?.let(newPhotos::add)
+        _state.update { it.withScan(outcome) }
     }
 
     fun save() {
