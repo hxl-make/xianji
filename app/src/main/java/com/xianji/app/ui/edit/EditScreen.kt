@@ -1,5 +1,6 @@
 package com.xianji.app.ui.edit
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -23,6 +24,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -100,8 +102,18 @@ fun EditScreen(itemId: Long?, photoResult: String?, onPhotoConsumed: () -> Unit,
     }
     LaunchedEffect(s.saved) { if (s.saved) onBack() }
 
+    var confirmLeave by remember { mutableStateOf(false) }
+    val leave: () -> Unit = {
+        when {
+            vm.state.value.saving || vm.state.value.saved -> Unit
+            vm.hasChanges() -> confirmLeave = true
+            else -> onBack()
+        }
+    }
+    BackHandler(onBack = leave)
+
     Column(Modifier.fillMaxSize().background(Xj.colors.ground).imePadding()) {
-        BackHeader(stringResource(if (s.isNew) R.string.edit_title_new else R.string.edit_title_edit), onBack)
+        BackHeader(stringResource(if (s.isNew) R.string.edit_title_new else R.string.edit_title_edit), leave)
         Column(
             Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(12.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -126,6 +138,23 @@ fun EditScreen(itemId: Long?, photoResult: String?, onPhotoConsumed: () -> Unit,
             onPick = { if (field == DateField.EXPIRY) vm.setExpiry(it) else vm.setProduction(it) },
         )
     }
+
+    if (confirmLeave) {
+        DiscardDialog(onDismiss = { confirmLeave = false }, onDiscard = { confirmLeave = false; onBack() })
+    }
+}
+
+@Composable
+private fun DiscardDialog(onDismiss: () -> Unit, onDiscard: () -> Unit) {
+    val c = Xj.colors
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        icon = { Icon(XjIcons.Alert, null, tint = c.danger) },
+        title = { Text(stringResource(R.string.edit_discard_title)) },
+        text = { Text(stringResource(R.string.edit_discard_body)) },
+        confirmButton = { TextButton(onClick = onDiscard) { Text(stringResource(R.string.edit_discard_confirm), color = c.danger) } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.edit_discard_keep)) } },
+    )
 }
 
 @Composable

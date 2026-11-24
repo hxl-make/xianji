@@ -55,6 +55,8 @@ data class EditState(
     val scanResult: ParsedDates? = null,
     val scanFound: Boolean = false,
     val saved: Boolean = false,
+    /** 正在保存：保存按钮变灰，防止连点保存出重复物品。 */
+    val saving: Boolean = false,
     /** 价格输入框的文字（元），见 [Money.parse]。 */
     val priceText: String = "",
     /** 营养按哪种食物算：为空按名称猜，[Nutrition.NONE] 表示不计。 */
@@ -89,7 +91,7 @@ data class EditState(
         DateMode.PRODUCTION -> productionDate?.let { p -> shelfLife?.expiryFrom(p) }
     }
 
-    val canSave: Boolean get() = loaded && name.isNotBlank() && computedExpiry != null
+    val canSave: Boolean get() = loaded && !saving && !saved && name.isNotBlank() && computedExpiry != null
 }
 
 class EditViewModel(
@@ -105,6 +107,7 @@ class EditViewModel(
     val state: StateFlow<EditState> = _state.asStateFlow()
 
     private var original: Item? = null
+    private var initial: EditState? = null
     private var myName = ME_PLACEHOLDER
     private var myId = ""
     private var remindTouched = false
@@ -137,7 +140,14 @@ class EditViewModel(
                 if (pending != null) base.withScan(pending) else base
             }
             _state.value = loaded.copy(people = people, doseFor = loaded.doseFor.ifEmpty { me.myId })
+            initial = _state.value
         }
+    }
+
+    /** 和刚打开时相比，有没有改过东西（返回时用来决定要不要问「放弃修改？」）。 */
+    fun hasChanges(): Boolean {
+        val i = initial ?: return false
+        return _state.value.copy(saving = false, saved = false) != i
     }
 
     fun setName(value: String) = _state.update { it.copy(name = value.take(40)) }
@@ -194,47 +204,54 @@ class EditViewModel(
 
     fun save() {
         val s = _state.value
-        val expiry = s.computedExpiry ?: return
         if (!s.canSave) return
+        val expiry = s.computedExpiry ?: return
+        // 先同步标记「正在保存」，再启动协程：连点时第二次点击会被 canSave 挡住
+        _state.update { it.copy(saving = true) }
         viewModelScope.launch {
-            val base = original
-            val opened = if (s.openedEnabled) s.openedDays else null
-            val unchanged = base != null && base.expiryDate == expiry && base.remindDays == s.remindDays && base.openedShelfDays == opened
-            val dose = s.category == Category.MEDICINE && s.doseEnabled && s.doseTimes.isNotEmpty()
-            val item = Item(
-                id = base?.id ?: 0,
-                uid = base?.uid ?: "",
-                name = s.name.trim(),
-                category = s.category,
-                location = s.location,
-                quantity = s.quantity,
-                expiryDate = expiry,
-                productionDate = s.productionDate?.takeIf { !it.isAfter(expiry) },
-                shelfLife = s.shelfLife?.label,
-                remindDays = s.remindDays,
-                openedShelfDays = opened,
-                openedDate = if (opened != null) base?.openedDate else null,
-                photoPath = s.photoPath,
-                addedBy = base?.addedBy ?: myName,
-                createdAt = base?.createdAt ?: System.currentTimeMillis(),
-                status = base?.status ?: com.xianji.app.data.ItemStatus.ACTIVE,
-                handledAt = base?.handledAt,
-                handledBy = base?.handledBy,
-                notifiedStage = if (unchanged) base!!.notifiedStage else 0,
-                priceCents = Money.parse(s.priceText),
-                food = s.food,
-                grams = s.gramsText.toIntOrNull()?.takeIf { it > 0 },
-                doseTimes = if (dose) Dose.formatTimes(s.doseTimes) else null,
-                doseAmount = if (dose) s.doseAmount.trimEnd('.').ifEmpty { "1" } else null,
-                doseUnit = if (dose) s.doseUnit.name else null,
-                doseFor = if (dose) s.doseFor.ifEmpty { myId } else null,
-                handledById = base?.handledById,
-            )
-            items.save(item)
-            base?.photoPath?.takeIf { it != s.photoPath }?.let(photos::delete)
-            newPhotos.filter { it != s.photoPath }.forEach(photos::delete)
-            newPhotos.clear()
-            _state.update { it.copy(saved = true) }
+            try {
+                val base = original
+                val opened = if (s.openedEnabled) s.openedDays else null
+                val unchanged = base != null && base.expiryDate == expiry && base.remindDays == s.remindDays && base.openedShelfDays == opened
+                val dose = s.category == Category.MEDICINE && s.doseEnabled && s.doseTimes.isNotEmpty()
+                val item = Item(
+                    id = base?.id ?: 0,
+                    uid = base?.uid ?: "",
+                    name = s.name.trim(),
+                    category = s.category,
+                    location = s.location,
+                    quantity = s.quantity,
+                    expiryDate = expiry,
+                    productionDate = s.productionDate?.takeIf { !it.isAfter(expiry) },
+                    shelfLife = s.shelfLife?.label,
+                    remindDays = s.remindDays,
+                    openedShelfDays = opened,
+                    openedDate = if (opened != null) base?.openedDate else null,
+                    photoPath = s.photoPath,
+                    addedBy = base?.addedBy ?: myName,
+                    createdAt = base?.createdAt ?: System.currentTimeMillis(),
+                    status = base?.status ?: com.xianji.app.data.ItemStatus.ACTIVE,
+                    handledAt = base?.handledAt,
+                    handledBy = base?.handledBy,
+                    notifiedStage = if (unchanged) base!!.notifiedStage else 0,
+                    priceCents = Money.parse(s.priceText),
+                    food = s.food,
+                    grams = s.gramsText.toIntOrNull()?.takeIf { it > 0 },
+                    doseTimes = if (dose) Dose.formatTimes(s.doseTimes) else null,
+                    doseAmount = if (dose) s.doseAmount.trimEnd('.').ifEmpty { "1" } else null,
+                    doseUnit = if (dose) s.doseUnit.name else null,
+                    doseFor = if (dose) s.doseFor.ifEmpty { myId } else null,
+                    handledById = base?.handledById,
+                )
+                items.save(item)
+                base?.photoPath?.takeIf { it != s.photoPath }?.let(photos::delete)
+                newPhotos.filter { it != s.photoPath }.forEach(photos::delete)
+                newPhotos.clear()
+                _state.update { it.copy(saving = false, saved = true) }
+            } catch (e: Exception) {
+                _state.update { it.copy(saving = false) }
+                throw e
+            }
         }
     }
 
