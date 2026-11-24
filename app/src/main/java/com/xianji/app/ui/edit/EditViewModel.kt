@@ -11,6 +11,7 @@ import com.xianji.app.data.MemberDao
 import com.xianji.app.data.ME_PLACEHOLDER
 import com.xianji.app.data.PhotoStore
 import com.xianji.app.data.SettingsRepository
+import com.xianji.app.domain.DateParser
 import com.xianji.app.domain.DateSource
 import com.xianji.app.domain.Dose
 import com.xianji.app.domain.DoseUnit
@@ -18,6 +19,7 @@ import com.xianji.app.domain.FoodKind
 import com.xianji.app.domain.Money
 import com.xianji.app.domain.Nutrition
 import com.xianji.app.domain.ParsedDates
+import com.xianji.app.domain.RetakeOutcome
 import com.xianji.app.domain.ScanOutcome
 import com.xianji.app.domain.ShelfLife
 import com.xianji.app.domain.ShelfUnit
@@ -54,6 +56,8 @@ data class EditState(
     /** 识别结果；为空表示不是从拍照进来的。 */
     val scanResult: ParsedDates? = null,
     val scanFound: Boolean = false,
+    /** 已确认/手动修改过日期后，换图若识别到新日期，提供一键「使用」建议而不直接覆盖。 */
+    val suggestedScan: ParsedDates? = null,
     val saved: Boolean = false,
     /** 正在保存：保存按钮变灰，防止连点保存出重复物品。 */
     val saving: Boolean = false,
@@ -112,6 +116,9 @@ class EditViewModel(
     private var myId = ""
     private var remindTouched = false
     private var locationTouched = false
+    private var dateTouched = false
+    private var openedTouched = false
+    private var bestScan: ParsedDates? = null
     private var defaults: Map<Category, Int> = Category.entries.associateWith { it.defaultRemindDays }
 
     /** 这次新拍的照片；没保存就离开时要删掉。 */
@@ -134,8 +141,11 @@ class EditViewModel(
                 original = existing
                 remindTouched = true
                 locationTouched = true
+                dateTouched = true
+                openedTouched = true
                 existing.toState(defaults.getValue(existing.category), s.timeLabel)
             } else {
+                bestScan = pending?.parsed
                 val base = EditState(loaded = true, remindDays = defaults.getValue(Category.FOOD), remindDefault = defaults.getValue(Category.FOOD), timeLabel = s.timeLabel)
                 if (pending != null) base.withScan(pending) else base
             }
@@ -147,7 +157,7 @@ class EditViewModel(
     /** 和刚打开时相比，有没有改过东西（返回时用来决定要不要问「放弃修改？」）。 */
     fun hasChanges(): Boolean {
         val i = initial ?: return false
-        return _state.value.copy(saving = false, saved = false) != i
+        return _state.value.copy(saving = false, saved = false, suggestedScan = null) != i
     }
 
     fun setName(value: String) = _state.update { it.copy(name = value.take(40)) }
@@ -168,19 +178,40 @@ class EditViewModel(
     }
 
     fun changeQuantity(delta: Int) = _state.update { it.copy(quantity = (it.quantity + delta).coerceIn(1, 99)) }
-    fun setDateMode(value: DateMode) = _state.update { it.copy(dateMode = value) }
-    fun setExpiry(value: LocalDate) = _state.update { it.copy(expiryDate = value) }
-    fun setProduction(value: LocalDate) = _state.update { it.copy(productionDate = value) }
-    fun setShelfAmount(value: String) = _state.update { it.copy(shelfAmount = value.filter(Char::isDigit).take(4)) }
-    fun setShelfUnit(value: ShelfUnit) = _state.update { it.copy(shelfUnit = value) }
+    fun setDateMode(value: DateMode) {
+        dateTouched = true
+        _state.update { it.copy(dateMode = value, suggestedScan = null) }
+    }
+    fun setExpiry(value: LocalDate) {
+        dateTouched = true
+        _state.update { it.copy(expiryDate = value, suggestedScan = null) }
+    }
+    fun setProduction(value: LocalDate) {
+        dateTouched = true
+        _state.update { it.copy(productionDate = value, suggestedScan = null) }
+    }
+    fun setShelfAmount(value: String) {
+        dateTouched = true
+        _state.update { it.copy(shelfAmount = value.filter(Char::isDigit).take(4), suggestedScan = null) }
+    }
+    fun setShelfUnit(value: ShelfUnit) {
+        dateTouched = true
+        _state.update { it.copy(shelfUnit = value, suggestedScan = null) }
+    }
 
     fun setRemind(days: Int) {
         remindTouched = true
         _state.update { it.copy(remindDays = days) }
     }
 
-    fun setOpenedEnabled(value: Boolean) = _state.update { it.copy(openedEnabled = value) }
-    fun setOpenedDays(value: Int) = _state.update { it.copy(openedDays = value) }
+    fun setOpenedEnabled(value: Boolean) {
+        openedTouched = true
+        _state.update { it.copy(openedEnabled = value) }
+    }
+    fun setOpenedDays(value: Int) {
+        openedTouched = true
+        _state.update { it.copy(openedDays = value) }
+    }
     fun setPrice(value: String) = _state.update { it.copy(priceText = Money.cleanInput(value)) }
     fun setFood(value: String?) = _state.update { it.copy(food = value) }
     fun setGrams(value: String) = _state.update { it.copy(gramsText = value.filter(Char::isDigit).take(5)) }
@@ -197,10 +228,52 @@ class EditViewModel(
         s.copy(doseTimes = times.distinct().sorted())
     }
 
-    fun setPhoto(path: String) {
-        newPhotos += path
-        _state.update { it.copy(photoPath = path) }
+    fun applyRetake(retake: RetakeOutcome) {
+        retake.scan.photoPath?.let { newPhotos += it }
+        val incoming = retake.scan.parsed
+        _state.update { current ->
+            val withPhoto = if (retake.scan.photoPath != null) current.copy(photoPath = retake.scan.photoPath) else current
+            if (retake.rescanDate) {
+                dateTouched = false
+                val best = DateParser.pickBest(bestScan, incoming)
+                bestScan = best
+                if (best != null && (best.hasAnything || best.openedDays != null)) {
+                    withPhoto.applyParsed(best, applyOpened = !openedTouched).copy(suggestedScan = null)
+                } else {
+                    withPhoto.copy(scanResult = ParsedDates(), scanFound = false, suggestedScan = null)
+                }
+            } else if (!dateTouched || withPhoto.computedExpiry == null) {
+                val best = DateParser.pickBest(bestScan, incoming)
+                bestScan = best
+                if (best != null && (best.hasAnything || best.openedDays != null)) {
+                    withPhoto.applyParsed(best, applyOpened = !openedTouched).copy(suggestedScan = null)
+                } else {
+                    withPhoto
+                }
+            } else {
+                bestScan = DateParser.pickBest(bestScan, incoming)
+                val differentDate = incoming != null && incoming.hasDate && (
+                    (incoming.expiry != null && incoming.expiry != withPhoto.computedExpiry) ||
+                        (incoming.expiry == null && incoming.production != null && incoming.production != withPhoto.productionDate)
+                    )
+                val applyNewOpened = !openedTouched && !withPhoto.openedEnabled && incoming?.openedDays != null
+                withPhoto.copy(
+                    suggestedScan = if (differentDate) incoming else null,
+                    openedEnabled = if (applyNewOpened) true else withPhoto.openedEnabled,
+                    openedDays = if (applyNewOpened) incoming!!.openedDays!! else withPhoto.openedDays,
+                )
+            }
+        }
     }
+
+    fun applySuggestedScan() {
+        val suggested = _state.value.suggestedScan ?: return
+        bestScan = suggested
+        dateTouched = false
+        _state.update { it.applyParsed(suggested, applyOpened = !openedTouched).copy(suggestedScan = null) }
+    }
+
+    fun dismissSuggestedScan() = _state.update { it.copy(suggestedScan = null) }
 
     fun save() {
         val s = _state.value
@@ -261,17 +334,33 @@ class EditViewModel(
 
     private fun EditState.withScan(scan: ScanOutcome): EditState {
         val p = scan.parsed
-        val withPhoto = copy(photoPath = scan.photoPath, scanFound = p?.hasAnything == true, scanResult = p ?: ParsedDates())
-        if (p == null) return withPhoto
-        val fromProduction = p.source == DateSource.COMPUTED || p.source == DateSource.PRODUCTION_ONLY
-        return withPhoto.copy(
-            dateMode = if (fromProduction) DateMode.PRODUCTION else DateMode.EXPIRY,
-            expiryDate = p.expiry,
-            productionDate = p.production,
-            shelfAmount = p.shelfLife?.amount?.toString() ?: "",
-            shelfUnit = p.shelfLife?.unit ?: ShelfUnit.MONTH,
-            openedEnabled = p.openedDays != null,
-            openedDays = p.openedDays ?: 30,
+        val withPhoto = copy(photoPath = scan.photoPath)
+        return if (p == null) {
+            withPhoto.copy(scanFound = false, scanResult = ParsedDates())
+        } else {
+            withPhoto.applyParsed(p, applyOpened = true)
+        }
+    }
+
+    private fun EditState.applyParsed(p: ParsedDates, applyOpened: Boolean): EditState {
+        val hasDateOrShelf = p.hasAnything
+        val fromProduction = p.source == DateSource.COMPUTED || p.source == DateSource.PRODUCTION_ONLY || (p.expiry == null && p.shelfLife != null)
+        val base = if (hasDateOrShelf) {
+            copy(
+                dateMode = if (fromProduction) DateMode.PRODUCTION else DateMode.EXPIRY,
+                expiryDate = p.expiry,
+                productionDate = p.production,
+                shelfAmount = p.shelfLife?.amount?.toString() ?: "",
+                shelfUnit = p.shelfLife?.unit ?: ShelfUnit.MONTH,
+            )
+        } else {
+            this
+        }
+        return base.copy(
+            scanResult = p,
+            scanFound = p.hasDate,
+            openedEnabled = if (applyOpened && p.openedDays != null) true else base.openedEnabled,
+            openedDays = if (applyOpened && p.openedDays != null) p.openedDays else base.openedDays,
         )
     }
 

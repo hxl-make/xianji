@@ -6,6 +6,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.net.Uri
+import android.os.SystemClock
 import android.provider.Settings
 import android.util.Size
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -103,7 +104,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-enum class ScanMode { DATE, PHOTO }
+enum class ScanMode { DATE, PHOTO, RESCAN }
 
 private val Blue = Color(0xFF0866FF)
 private val Ink = Color(0xFF1C1E21)
@@ -113,8 +114,7 @@ private val Muted = Color(0xFF65676B)
 fun ScanScreen(
     mode: ScanMode,
     onClose: () -> Unit,
-    onDateResult: (ScanOutcome) -> Unit,
-    onPhotoResult: (String) -> Unit,
+    onResult: (ScanOutcome) -> Unit,
     onManual: () -> Unit,
 ) {
     val context = LocalContext.current
@@ -134,12 +134,12 @@ fun ScanScreen(
 
     LightSystemBarIcons()
 
-    val recognizer = remember { if (mode == ScanMode.DATE) TextRecognition.getClient(ChineseTextRecognizerOptions.Builder().build()) else null }
+    val recognizer = remember { TextRecognition.getClient(ChineseTextRecognizerOptions.Builder().build()) }
     val executor = remember { Executors.newSingleThreadExecutor() }
     DisposableEffect(Unit) {
         onDispose {
             executor.shutdown()
-            recognizer?.close()
+            recognizer.close()
         }
     }
 
@@ -166,16 +166,14 @@ fun ScanScreen(
                 val preview = Preview.Builder().setResolutionSelector(selector(null, null)).build()
                     .also { it.setSurfaceProvider(previewView.surfaceProvider) }
                 val cases = mutableListOf<UseCase>(preview, imageCapture)
-                if (recognizer != null) {
-                    analysis = ImageAnalysis.Builder()
-                        .setResolutionSelector(selector(Size(1280, 960), ResolutionStrategy.FALLBACK_RULE_CLOSEST_HIGHER_THEN_LOWER))
-                        .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
-                        .build()
-                        .also { a ->
-                            a.setAnalyzer(executor, TextAnalyzer(recognizer) { text, w, h -> live = nextLiveScan(live, text, w, h) })
-                            cases += a
-                        }
-                }
+                analysis = ImageAnalysis.Builder()
+                    .setResolutionSelector(selector(Size(1280, 960), ResolutionStrategy.FALLBACK_RULE_CLOSEST_HIGHER_THEN_LOWER))
+                    .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
+                    .build()
+                    .also { a ->
+                        a.setAnalyzer(executor, TextAnalyzer(recognizer) { text, w, h -> live = nextLiveScan(live, text, w, h) })
+                        cases += a
+                    }
                 runCatching {
                     provider.unbindAll()
                     camera = provider.bindToLifecycle(lifecycleOwner, CameraSelector.DEFAULT_BACK_CAMERA, *cases.toTypedArray())
@@ -189,24 +187,20 @@ fun ScanScreen(
     }
     LaunchedEffect(torch, camera) { camera?.cameraControl?.enableTorch(torch) }
 
-    suspend fun finish(bitmap: Bitmap?) {
+    suspend fun finish(bitmap: Bitmap?, fromCamera: Boolean) {
         if (bitmap == null) {
             busy = false
             error = R.string.scan_photo_bad
             return
         }
         val path = container.photos.save(bitmap)
-        if (mode == ScanMode.PHOTO || recognizer == null) {
-            onPhotoResult(path)
-            return
-        }
         val still: ParsedDates? = runCatching {
             val input = withContext(Dispatchers.Default) { InputImage.fromBitmap(bitmap.scaledDown(2048), 0) }
             DateParser.parse(recognizer.process(input).await().text, LocalDate.now())
         }.getOrNull()
-        val candidates = listOfNotNull(still, live?.parsed)
-        val best = candidates.firstOrNull { it.expiry != null } ?: candidates.firstOrNull { it.hasAnything } ?: still
-        onDateResult(ScanOutcome(path, best))
+        val liveCandidate = if (fromCamera) live?.takeIf { SystemClock.elapsedRealtime() - it.at < 3_000 }?.parsed else null
+        val best = DateParser.pickBest(liveCandidate, still)
+        onResult(ScanOutcome(path, best))
     }
 
     fun shoot() {
@@ -223,7 +217,7 @@ fun ScanScreen(
                             image.close()
                         }
                     }
-                    finish(bitmap)
+                    finish(bitmap, fromCamera = true)
                 }
             }
 
@@ -238,7 +232,7 @@ fun ScanScreen(
         if (uri != null) {
             busy = true
             error = null
-            scope.launch { finish(container.photos.load(uri)) }
+            scope.launch { finish(container.photos.load(uri), fromCamera = false) }
         }
     }
 
@@ -247,7 +241,7 @@ fun ScanScreen(
             Box(Modifier.weight(1f).fillMaxWidth()) {
                 if (granted) {
                     AndroidView(factory = { previewView }, modifier = Modifier.fillMaxSize())
-                    Overlay(if (mode == ScanMode.DATE) live else null, showFrame = mode == ScanMode.DATE)
+                    Overlay(live, showFrame = mode != ScanMode.PHOTO)
                 } else {
                     PermissionPane(
                         asked = asked,
@@ -265,7 +259,7 @@ fun ScanScreen(
                 }
 
                 TopBar(
-                    title = stringResource(if (mode == ScanMode.DATE) R.string.scan_title_date else R.string.edit_take_photo),
+                    title = stringResource(if (mode == ScanMode.PHOTO) R.string.edit_take_photo else R.string.scan_title_date),
                     torch = torch,
                     showTorch = camera?.cameraInfo?.hasFlashUnit() == true,
                     onClose = onClose,
@@ -274,7 +268,7 @@ fun ScanScreen(
 
                 if (granted) {
                     Text(
-                        stringResource(error ?: if (mode == ScanMode.DATE) R.string.scan_hint_date else R.string.scan_hint_photo),
+                        stringResource(error ?: if (mode == ScanMode.PHOTO) R.string.scan_hint_photo else R.string.scan_hint_date),
                         Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(top = 76.dp)
                             .clip(RoundedCornerShape(18.dp)).background(Color.Black.copy(alpha = 0.6f))
                             .padding(horizontal = 14.dp, vertical = 8.dp),
@@ -284,7 +278,7 @@ fun ScanScreen(
                 }
 
                 val result = live?.parsed
-                if (mode == ScanMode.DATE && result != null) {
+                if (result != null) {
                     LiveResultCard(result, onUse = ::shoot, Modifier.align(Alignment.BottomCenter).padding(12.dp))
                 }
             }
@@ -302,7 +296,7 @@ fun ScanScreen(
             Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.55f)), contentAlignment = Alignment.Center) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     CircularProgressIndicator(color = Color.White)
-                    Text(stringResource(if (mode == ScanMode.DATE) R.string.scan_recognizing else R.string.scan_saving), color = Color.White, fontSize = 15.sp)
+                    Text(stringResource(R.string.scan_recognizing), color = Color.White, fontSize = 15.sp)
                 }
             }
         }

@@ -394,6 +394,8 @@ private fun LanguageDialog(current: AppLanguage, onDismiss: () -> Unit, onPick: 
 @Composable
 private fun NameDialog(current: String, onDismiss: () -> Unit, onSave: (String) -> Unit) {
     var name by remember { mutableStateOf(current) }
+    var tried by remember { mutableStateOf(false) }
+    val nameError = tried && name.isBlank()
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.me_edit_name)) },
@@ -403,14 +405,22 @@ private fun NameDialog(current: String, onDismiss: () -> Unit, onSave: (String) 
                 OutlinedTextField(
                     value = name,
                     onValueChange = { name = it.take(8) },
-                    label = { Text(stringResource(R.string.my_name_label)) },
+                    label = { Text("${stringResource(R.string.my_name_label)} *") },
                     placeholder = { Text(stringResource(R.string.my_name_hint)) },
+                    isError = nameError,
+                    supportingText = if (nameError) { { Text(stringResource(R.string.error_need_my_name)) } } else null,
                     singleLine = true,
                 )
             }
         },
         confirmButton = {
-            TextButton(onClick = { onSave(name); onDismiss() }, enabled = name.isNotBlank() && name.trim() != current) {
+            TextButton(onClick = {
+                when {
+                    name.isBlank() -> tried = true
+                    name.trim() == current -> onDismiss()
+                    else -> { onSave(name); onDismiss() }
+                }
+            }) {
                 Text(stringResource(R.string.save))
             }
         },

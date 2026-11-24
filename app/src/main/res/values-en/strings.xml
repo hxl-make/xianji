@@ -78,6 +78,7 @@
     <string name="reminder_one_body">%1$s · expires %2$s</string>
     <string name="list_separator">", "</string>
     <string name="colon_separator">": "</string>
+    <string name="missing_summary">Missing: %1$s</string>
     <string name="reminder_list_item">%1$s %2$s</string>
     <string name="reminder_summary_body">Used in time: %1$d · Wasted: %2$d</string>
     <string name="reminder_joined_title">%1$s joined %2$s</string>
@@ -219,6 +220,10 @@
     <string name="edit_discard_keep">Keep editing</string>
     <string name="edit_scan_found">From the photo · %1$s</string>
     <string name="edit_scan_none">Couldn\'t find a date. Please enter it yourself.</string>
+    <string name="edit_rescan">Rescan</string>
+    <string name="edit_rescan_empty">Scan date</string>
+    <string name="edit_scan_suggest_expiry">New photo found expiry %1$s</string>
+    <string name="edit_scan_suggest_production">New photo found made %1$s</string>
     <string name="edit_mode_production">Made on + shelf life</string>
     <string name="edit_pick_expiry">Choose expiry date</string>
     <string name="edit_shelf_amount">Shelf life amount</string>
@@ -228,6 +233,10 @@
     <string name="edit_number_hint">Number</string>
     <string name="edit_name">Name</string>
     <string name="edit_name_hint">e.g. milk, bread</string>
+    <string name="edit_error_expiry">Please choose an expiry date</string>
+    <string name="edit_error_production">Please choose a production date</string>
+    <string name="edit_error_shelf_life">Please enter shelf life</string>
+    <string name="edit_error_name">Please enter an item name</string>
     <string name="edit_category">Category</string>
     <string name="edit_location">Where is it kept?</string>
     <string name="edit_quantity">Quantity</string>
@@ -262,9 +271,8 @@
     <string name="scan_capture_failed">Couldn\'t take the photo. Try again.</string>
     <string name="scan_title_date">Scan expiry date</string>
     <string name="scan_hint_date">Fit the date inside the frame and it\'s read automatically</string>
-    <string name="scan_hint_photo">Take a photo of the front so you can spot it in the list</string>
+    <string name="scan_hint_photo">Take a photo — any date shown is read automatically</string>
     <string name="scan_recognizing">Reading…</string>
-    <string name="scan_saving">Saving…</string>
     <string name="scan_torch_on">Turn on flashlight</string>
     <string name="scan_torch_off">Turn off flashlight</string>
     <string name="scan_made_on">Made %1$s</string>
@@ -386,6 +394,10 @@
     <string name="join_address">Address</string>
     <string name="join_code">Invite code</string>
     <string name="join_code_hint">6 digits</string>
+    <string name="error_need_my_name">Please enter your name</string>
+    <string name="join_error_pick_phone">Please pick a family member\'s phone</string>
+    <string name="join_error_address">Please enter the address</string>
+    <string name="join_error_code_length">Please enter the 6-digit code</string>
     <string name="join_joining">Joining…</string>
     <string name="join_button">Join</string>
     <string name="join_shake_text">Once your family turns on Shake to join, shake your phone to ask. You are in as soon as they allow it.</string>

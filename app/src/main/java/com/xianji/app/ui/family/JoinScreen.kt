@@ -6,6 +6,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.StringRes
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -30,13 +31,19 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -59,6 +66,7 @@ import com.xianji.app.sync.JoinResult
 import com.xianji.app.ui.appViewModel
 import com.xianji.app.ui.components.BackHeader
 import com.xianji.app.ui.components.BottomActionBar
+import com.xianji.app.ui.components.FieldError
 import com.xianji.app.ui.components.FieldLabel
 import com.xianji.app.ui.components.IconBadge
 import com.xianji.app.ui.components.PrimaryButton
@@ -258,20 +266,43 @@ fun JoinScreen(onBack: () -> Unit, onDone: () -> Unit) {
             Joined(joined, f.sharedCount, onDone)
             return@Column
         }
+        val scrollState = rememberScrollState()
+        val scope = rememberCoroutineScope()
+        var showErrors by rememberSaveable { mutableStateOf(false) }
+        var phoneCardY by remember { mutableStateOf(0) }
+        var codeCardY by remember { mutableStateOf(0) }
+
+        val missingName = f.name.isBlank()
+        val missingPhone = f.target == null
+        val missingAddress = f.target == JoinTarget.Manual && f.manualAddress.isBlank()
+        val missingCode = f.code.length != 6
+        val missingLabels = buildList {
+            if (missingName) add(stringResource(R.string.my_name))
+            if (missingPhone) add(stringResource(R.string.join_pick_phone))
+            else if (missingAddress) add(stringResource(R.string.join_address))
+            if (missingCode) add(stringResource(R.string.join_code))
+        }
+        val bottomHint = if (showErrors && missingLabels.isNotEmpty()) {
+            stringResource(R.string.missing_summary, missingLabels.joinToString(stringResource(R.string.name_separator)))
+        } else {
+            null
+        }
+
         Column(
-            Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(12.dp),
+            Modifier.weight(1f).verticalScroll(scrollState).padding(12.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             XCard(spacing = 6.dp) {
-                FieldLabel(stringResource(R.string.my_name_label))
-                TextInput(f.name, vm::setName, stringResource(R.string.my_name_hint), stringResource(R.string.my_name))
+                FieldLabel(stringResource(R.string.my_name_label), required = true)
+                TextInput(f.name, vm::setName, stringResource(R.string.my_name_hint), stringResource(R.string.my_name), isError = showErrors && missingName)
+                if (showErrors && missingName) FieldError(stringResource(R.string.error_need_my_name))
             }
 
             ShakeEffect(enabled = !f.busy) { vm.shake() }
             ShakeCard(f, onTap = vm::shake, onChoose = vm::knock)
 
-            XCard(spacing = 8.dp) {
-                FieldLabel(stringResource(R.string.join_pick_phone))
+            XCard(Modifier.onGloballyPositioned { phoneCardY = it.positionInParent().y.toInt() }, spacing = 8.dp) {
+                FieldLabel(stringResource(R.string.join_pick_phone), required = true)
                 Text(stringResource(R.string.join_pick_phone_hint), fontSize = 13.sp, color = c.textMuted)
 
                 Text(stringResource(R.string.join_same_wifi), fontSize = 13.sp, fontWeight = FontWeight.Bold, color = c.textSoft, modifier = Modifier.padding(top = 4.dp))
@@ -324,13 +355,16 @@ fun JoinScreen(onBack: () -> Unit, onDone: () -> Unit) {
                         stringResource(R.string.join_address),
                         KeyboardType.Decimal,
                         Modifier.focusRequester(focus),
+                        isError = showErrors && missingAddress,
                     )
+                    if (showErrors && missingAddress) FieldError(stringResource(R.string.join_error_address))
                 }
+                if (showErrors && missingPhone) FieldError(stringResource(R.string.join_error_pick_phone))
             }
 
-            XCard(spacing = 6.dp) {
+            XCard(Modifier.onGloballyPositioned { codeCardY = it.positionInParent().y.toInt() }, spacing = 6.dp) {
                 val codeLabel = stringResource(R.string.join_code)
-                FieldLabel(codeLabel)
+                FieldLabel(codeLabel, required = true)
                 BasicTextField(
                     value = f.code,
                     onValueChange = vm::setCode,
@@ -339,6 +373,7 @@ fun JoinScreen(onBack: () -> Unit, onDone: () -> Unit) {
                     textStyle = TextStyle(fontSize = 28.sp, fontWeight = FontWeight.Bold, color = c.text, textAlign = TextAlign.Center, letterSpacing = 12.sp),
                     cursorBrush = SolidColor(c.primary),
                     modifier = Modifier.fillMaxWidth().height(60.dp).clip(RoundedCornerShape(12.dp)).background(c.field)
+                        .then(if (showErrors && missingCode) Modifier.border(1.5.dp, c.danger, RoundedCornerShape(12.dp)) else Modifier)
                         .semantics { contentDescription = codeLabel },
                     decorationBox = { inner ->
                         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -347,11 +382,32 @@ fun JoinScreen(onBack: () -> Unit, onDone: () -> Unit) {
                         }
                     },
                 )
+                if (showErrors && missingCode) FieldError(stringResource(R.string.join_error_code_length))
                 f.error?.let { Text(stringResource(it), fontSize = 14.sp, color = c.expiredFg) }
             }
         }
-        BottomActionBar {
-            PrimaryButton(stringResource(if (f.busy) R.string.join_joining else R.string.join_button), vm::join, Modifier.weight(1f), enabled = state.canJoin)
+        BottomActionBar(hint = bottomHint) {
+            PrimaryButton(
+                stringResource(if (f.busy) R.string.join_joining else R.string.join_button),
+                onClick = {
+                    if (state.canJoin) {
+                        vm.join()
+                    } else if (!f.busy) {
+                        showErrors = true
+                        scope.launch {
+                            scrollState.animateScrollTo(
+                                when {
+                                    missingName -> 0
+                                    missingPhone || missingAddress -> phoneCardY
+                                    else -> codeCardY
+                                }
+                            )
+                        }
+                    }
+                },
+                Modifier.weight(1f),
+                enabled = !f.busy,
+            )
         }
     }
 }
@@ -410,6 +466,7 @@ private fun TextInput(
     description: String,
     keyboard: KeyboardType = KeyboardType.Text,
     modifier: Modifier = Modifier,
+    isError: Boolean = false,
 ) {
     val c = Xj.colors
     BasicTextField(
@@ -420,6 +477,7 @@ private fun TextInput(
         textStyle = TextStyle(fontSize = 16.sp, color = c.text),
         cursorBrush = SolidColor(c.primary),
         modifier = modifier.fillMaxWidth().height(44.dp).clip(RoundedCornerShape(10.dp)).background(c.field)
+            .then(if (isError) Modifier.border(1.5.dp, c.danger, RoundedCornerShape(10.dp)) else Modifier)
             .semantics { contentDescription = description },
         decorationBox = { inner ->
             Box(Modifier.fillMaxSize().padding(horizontal = 12.dp), contentAlignment = Alignment.CenterStart) {

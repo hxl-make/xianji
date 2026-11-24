@@ -21,6 +21,7 @@ import com.xianji.app.data.PhotoStore
 import com.xianji.app.data.ReminderDao
 import com.xianji.app.data.SettingsRepository
 import com.xianji.app.data.SyncClock
+import com.xianji.app.domain.RetakeOutcome
 import com.xianji.app.domain.ScanOutcome
 import com.xianji.app.reminder.MedicineAlarm
 import com.xianji.app.reminder.Notifier
@@ -117,6 +118,9 @@ class AppContainer(val context: Context) {
 
     /** 拍照页 → 录入页的一次性交接。 */
     var pendingScan: ScanOutcome? = null
+
+    /** 编辑页重拍/换图 → 录入页的一次性交接。 */
+    var pendingRetake: RetakeOutcome? = null
 
     /** 「我的」页选的照片 → 裁剪头像页的一次性交接。 */
     var pendingAvatar: Bitmap? = null

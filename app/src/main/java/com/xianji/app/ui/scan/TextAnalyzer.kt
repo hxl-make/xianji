@@ -46,17 +46,27 @@ class TextAnalyzer(
     }
 }
 
-/** 识别到日期就更新；短暂没识别到时保留上一次的结果，避免结果卡片闪烁。 */
-fun nextLiveScan(previous: LiveScan?, text: Text, width: Int, height: Int): LiveScan? {
-    val now = SystemClock.elapsedRealtime()
+/** 识别到日期就更新；在多帧之间按 [DateParser.pickBest] 择优或合并，短暂没识别到时保留 2.5 秒内的有效结果避免闪烁。 */
+fun nextLiveScan(
+    previous: LiveScan?,
+    text: Text,
+    width: Int,
+    height: Int,
+    now: Long = SystemClock.elapsedRealtime(),
+): LiveScan? {
     val parsed = DateParser.parse(text.text, LocalDate.now())
-    if (parsed.expiry == null && parsed.production == null) {
-        return if (previous != null && now - previous.at < 2_500) previous else null
+    val freshPrevious = previous?.takeIf { now - it.at < 2_500 }
+    if (!parsed.hasAnything && parsed.openedDays == null) {
+        return freshPrevious
     }
-    val keys = parsed.matched.map { it.replace(" ", "") }.filter { it.isNotEmpty() }
+    val best = DateParser.pickBest(freshPrevious?.parsed, parsed) ?: return freshPrevious
+    if (freshPrevious != null && best == freshPrevious.parsed && best != parsed) {
+        return freshPrevious
+    }
+    val keys = best.matched.map { it.replace(" ", "") }.filter { it.isNotEmpty() }
     val boxes = text.textBlocks.flatMap { it.lines }.filter { line ->
         val t = DateParser.normalize(line.text).replace(" ", "")
         keys.any { t.contains(it) }
     }.mapNotNull { it.boundingBox }
-    return LiveScan(parsed, boxes, width, height, now)
+    return LiveScan(best, boxes.ifEmpty { freshPrevious?.boxes ?: emptyList() }, width, height, now)
 }

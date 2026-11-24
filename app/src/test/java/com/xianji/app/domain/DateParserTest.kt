@@ -1,7 +1,9 @@
 package com.xianji.app.domain
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.LocalDate
 
@@ -187,5 +189,74 @@ class DateParserTest {
     @Test fun normalizeKeepsLength() {
         val raw = "製造日期：２０２６．０５．０８ 13|12|2O26 賞味期限 壹年"
         assertEquals(raw.length, DateParser.normalize(raw).length)
+    }
+
+    @Test fun monthOnlyFlagTracksDatePrecision() {
+        assertTrue(parse("EXP 05/2027").monthOnly)
+        assertFalse(parse("EXP 2027.05.15").monthOnly)
+        assertTrue(parse("2027.05").monthOnly)
+        assertFalse(parse("生产日期 2026.05.08 保质期 6 个月").monthOnly)
+    }
+
+    @Test fun pickBestHandlesNullAndRankingTiers() {
+        val labeled = parse("有效期至 2027.05.01")
+        val computed = parse("生产日期 2026.05.01 保质期 12 个月")
+        val guessedPair = parse("2026.05.01\n2027.04.30")
+        val guessedSingle = parse("2027.06.01")
+        val productionOnly = parse("生产日期 2026.05.01")
+        val shelfOnly = parse("保质期 12 个月")
+        val none = parse("批号 A123")
+
+        assertEquals(labeled, DateParser.pickBest(null, labeled))
+        assertEquals(labeled, DateParser.pickBest(labeled, null))
+        assertNull(DateParser.pickBest(null, null))
+
+        val ordered = listOf(labeled, computed, guessedPair, guessedSingle, productionOnly, shelfOnly, none)
+        for (i in ordered.indices) {
+            for (j in i + 1 until ordered.size) {
+                if (ordered[i] == productionOnly && ordered[j] == shelfOnly) continue
+                assertEquals("higher($i) over lower($j)", ordered[i], DateParser.pickBest(ordered[i], ordered[j]))
+                assertEquals("higher($i) over lower($j) reversed", ordered[i], DateParser.pickBest(ordered[j], ordered[i]))
+            }
+        }
+    }
+
+    @Test fun pickBestPrefersFullDayOverMonthOnlyAndFresherOnTie() {
+        val monthOnly = parse("EXP 05/2027")
+        val fullDay = parse("EXP 2027.05.15")
+        assertEquals(fullDay, DateParser.pickBest(monthOnly, fullDay))
+        assertEquals(fullDay, DateParser.pickBest(fullDay, monthOnly))
+
+        val earlier = parse("EXP 2027.05.15")
+        val corrected = parse("EXP 2027.05.18")
+        assertEquals(corrected, DateParser.pickBest(earlier, corrected))
+    }
+
+    @Test fun pickBestCombinesComplementaryProductionAndShelfLife() {
+        val prodOnly = parse("生产日期 2026.05.08")
+        val shelfOnly = parse("保质期 9 个月")
+        val mergedForward = DateParser.pickBest(prodOnly, shelfOnly)!!
+        val mergedReverse = DateParser.pickBest(shelfOnly, prodOnly)!!
+
+        for (merged in listOf(mergedForward, mergedReverse)) {
+            assertEquals(DateSource.COMPUTED, merged.source)
+            assertEquals(LocalDate.of(2026, 5, 8), merged.production)
+            assertEquals(ShelfLife(9, ShelfUnit.MONTH), merged.shelfLife)
+            assertEquals(LocalDate.of(2027, 2, 7), merged.expiry)
+            assertFalse(merged.monthOnly)
+        }
+    }
+
+    @Test fun pickBestPreservesOpenedDaysFromEitherPhoto() {
+        val expiryOnly = parse("有效期至 2027.05.01")
+        val openedOnly = parse("开封后请于7天内用完")
+
+        val fromPrev = DateParser.pickBest(openedOnly, expiryOnly)!!
+        assertEquals(LocalDate.of(2027, 5, 1), fromPrev.expiry)
+        assertEquals(7, fromPrev.openedDays)
+
+        val fromFresh = DateParser.pickBest(expiryOnly, openedOnly)!!
+        assertEquals(LocalDate.of(2027, 5, 1), fromFresh.expiry)
+        assertEquals(7, fromFresh.openedDays)
     }
 }

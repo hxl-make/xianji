@@ -344,6 +344,8 @@ private fun CreateDialog(myName: String, onDismiss: () -> Unit, onCreate: (Strin
     val defaultName = stringResource(R.string.family_default_name)
     var name by remember { mutableStateOf(defaultName) }
     var me by remember { mutableStateOf(myName) }
+    var tried by remember { mutableStateOf(false) }
+    val meError = tried && me.isBlank()
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.family_create)) },
@@ -353,14 +355,18 @@ private fun CreateDialog(myName: String, onDismiss: () -> Unit, onCreate: (Strin
                 OutlinedTextField(
                     value = me,
                     onValueChange = { me = it.take(8) },
-                    label = { Text(stringResource(R.string.my_name_label)) },
+                    label = { Text("${stringResource(R.string.my_name_label)} *") },
                     placeholder = { Text(stringResource(R.string.my_name_hint)) },
+                    isError = meError,
+                    supportingText = if (meError) { { Text(stringResource(R.string.error_need_my_name)) } } else null,
                     singleLine = true,
                 )
             }
         },
         confirmButton = {
-            TextButton(onClick = { onCreate(name.ifBlank { defaultName }, me) }, enabled = me.isNotBlank()) { Text(stringResource(R.string.create)) }
+            TextButton(onClick = {
+                if (me.isBlank()) tried = true else onCreate(name.ifBlank { defaultName }, me)
+            }) { Text(stringResource(R.string.create)) }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
     )

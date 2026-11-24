@@ -85,8 +85,20 @@ fun SectionTitle(text: String, modifier: Modifier = Modifier, count: Int? = null
 }
 
 @Composable
-fun FieldLabel(text: String, modifier: Modifier = Modifier) {
-    Text(text, modifier, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = Xj.colors.text)
+fun FieldLabel(text: String, modifier: Modifier = Modifier, required: Boolean = false) {
+    if (!required) {
+        Text(text, modifier, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = Xj.colors.text)
+    } else {
+        Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(text, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = Xj.colors.text)
+            Text("*", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = Xj.colors.danger)
+        }
+    }
+}
+
+@Composable
+fun FieldError(text: String, modifier: Modifier = Modifier) {
+    Text(text, modifier, fontSize = 13.sp, color = Xj.colors.danger)
 }
 
 @Composable
@@ -269,16 +281,24 @@ fun BackHeader(title: String, onBack: () -> Unit, divider: Boolean = true, actio
     }
 }
 
-/** 页面底部固定的按钮栏。 */
+/** 页面底部固定的按钮栏；传 [hint] 时在按钮上方显示一行醒目提示。 */
 @Composable
-fun BottomActionBar(content: @Composable RowScope.() -> Unit) {
+fun BottomActionBar(hint: String? = null, content: @Composable RowScope.() -> Unit) {
     Column(Modifier.fillMaxWidth().background(Xj.colors.surface)) {
         XDivider()
-        Row(
+        Column(
             Modifier.navigationBarsPadding().fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-            content = content,
-        )
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            if (hint != null) {
+                Text(hint, fontSize = 13.sp, fontWeight = FontWeight.Medium, color = Xj.colors.danger)
+            }
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                content = content,
+            )
+        }
     }
 }
 

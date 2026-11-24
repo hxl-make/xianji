@@ -29,6 +29,7 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.xianji.app.R
 import com.xianji.app.XianjiApp
+import com.xianji.app.domain.RetakeOutcome
 import com.xianji.app.ui.alerts.AlertsScreen
 import com.xianji.app.ui.components.BottomBar
 import com.xianji.app.ui.components.Tab
@@ -65,12 +66,12 @@ private object Routes {
     const val EDIT = "edit?itemId={itemId}"
     const val DETAIL = "detail/{itemId}"
 
-    fun scan(photo: Boolean) = "scan?mode=${if (photo) "photo" else "date"}"
+    fun scan(mode: ScanMode) = "scan?mode=${mode.name.lowercase()}"
     fun edit(id: Long? = null) = if (id == null) "edit" else "edit?itemId=$id"
     fun detail(id: Long) = "detail/$id"
 }
 
-private const val PHOTO_RESULT = "photo"
+private const val RETAKE_TOKEN = "retake_token"
 
 private val TABS = listOf(
     Tab(Routes.HOME, R.string.tab_home, XjIcons.Home),
@@ -110,7 +111,7 @@ fun AppNav(startTab: String? = null) {
                 BottomBar(
                     TABS, route,
                     onTab = ::openTab,
-                    onScan = { nav.navigate(Routes.scan(photo = false)) },
+                    onScan = { nav.navigate(Routes.scan(ScanMode.DATE)) },
                     badges = mapOf(Routes.FAMILY to unreadChat),
                 )
             }
@@ -127,7 +128,7 @@ fun AppNav(startTab: String? = null) {
                 HomeScreen(
                     onOpenItem = { nav.navigate(Routes.detail(it)) },
                     onOpenAlerts = { openTab(Routes.ALERTS) },
-                    onScan = { nav.navigate(Routes.scan(photo = false)) },
+                    onScan = { nav.navigate(Routes.scan(ScanMode.DATE)) },
                 )
             }
             composable(Routes.ALERTS) {
@@ -157,17 +158,23 @@ fun AppNav(startTab: String? = null) {
             composable(Routes.PRIVACY) { PrivacyPolicyScreen(onBack = { nav.popBackStack() }) }
 
             composable(Routes.SCAN, arguments = listOf(navArgument("mode") { type = NavType.StringType; defaultValue = "date" })) { e ->
-                val mode = if (e.arguments?.getString("mode") == "photo") ScanMode.PHOTO else ScanMode.DATE
+                val mode = when (e.arguments?.getString("mode")) {
+                    "photo" -> ScanMode.PHOTO
+                    "rescan" -> ScanMode.RESCAN
+                    else -> ScanMode.DATE
+                }
                 ScanScreen(
                     mode = mode,
                     onClose = { nav.popBackStack() },
-                    onDateResult = { outcome ->
-                        container.pendingScan = outcome
-                        nav.navigate(Routes.edit()) { popUpTo(Routes.SCAN) { inclusive = true } }
-                    },
-                    onPhotoResult = { path ->
-                        nav.previousBackStackEntry?.savedStateHandle?.set(PHOTO_RESULT, path)
-                        nav.popBackStack()
+                    onResult = { outcome ->
+                        if (mode == ScanMode.DATE) {
+                            container.pendingScan = outcome
+                            nav.navigate(Routes.edit()) { popUpTo(Routes.SCAN) { inclusive = true } }
+                        } else {
+                            container.pendingRetake = RetakeOutcome(outcome, rescanDate = mode == ScanMode.RESCAN)
+                            nav.previousBackStackEntry?.savedStateHandle?.set(RETAKE_TOKEN, System.nanoTime())
+                            nav.popBackStack()
+                        }
                     },
                     onManual = {
                         container.pendingScan = null
@@ -177,13 +184,14 @@ fun AppNav(startTab: String? = null) {
             }
 
             composable(Routes.EDIT, arguments = listOf(navArgument("itemId") { type = NavType.LongType; defaultValue = -1L })) { e ->
-                val photo by e.savedStateHandle.getStateFlow<String?>(PHOTO_RESULT, null).collectAsStateWithLifecycle()
+                val retakeToken by e.savedStateHandle.getStateFlow<Long?>(RETAKE_TOKEN, null).collectAsStateWithLifecycle()
                 EditScreen(
                     itemId = e.arguments?.getLong("itemId")?.takeIf { it > 0 },
-                    photoResult = photo,
-                    onPhotoConsumed = { e.savedStateHandle[PHOTO_RESULT] = null },
+                    retakeToken = retakeToken,
+                    onRetakeConsumed = { e.savedStateHandle[RETAKE_TOKEN] = null },
                     onBack = { nav.popBackStack() },
-                    onTakePhoto = { nav.navigate(Routes.scan(photo = true)) },
+                    onTakePhoto = { nav.navigate(Routes.scan(ScanMode.PHOTO)) },
+                    onRescanDate = { nav.navigate(Routes.scan(ScanMode.RESCAN)) },
                 )
             }
 

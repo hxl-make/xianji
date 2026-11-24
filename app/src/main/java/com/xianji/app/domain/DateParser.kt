@@ -37,7 +37,10 @@ data class ParsedDates(
     val source: DateSource = DateSource.NONE,
     /** 识别时用到的原文片段，拍照页用来框出位置。 */
     val matched: List<String> = emptyList(),
+    /** 主要日期是否只写到月份（如 2027.05）；精确到日的识别优先于只到月的识别。 */
+    val monthOnly: Boolean = false,
 ) {
+    val hasDate: Boolean get() = expiry != null || production != null
     val hasAnything: Boolean get() = expiry != null || production != null || shelfLife != null
 
     val explanation: String get() = when (source) {
@@ -184,7 +187,7 @@ object DateParser {
             val production = labeledProduction ?: unlabeled.firstOrNull { it.date.isBefore(expiry) }
             matched += labeledExpiry.raw
             production?.let { matched += it.raw }
-            return ParsedDates(expiry, production?.date, shelf?.first, opened, DateSource.LABELED, matched)
+            return ParsedDates(expiry, production?.date, shelf?.first, opened, DateSource.LABELED, matched, labeledExpiry.monthOnly)
         }
 
         val rest = unlabeled.toMutableList()
@@ -204,19 +207,81 @@ object DateParser {
             return when {
                 later != null -> {
                     matched += later.raw
-                    ParsedDates(later.asExpiry, made, shelf?.first, opened, DateSource.GUESSED, matched)
+                    ParsedDates(later.asExpiry, made, shelf?.first, opened, DateSource.GUESSED, matched, later.monthOnly)
                 }
-                shelf != null -> ParsedDates(shelf.first.expiryFrom(made), made, shelf.first, opened, DateSource.COMPUTED, matched)
-                else -> ParsedDates(null, made, null, opened, DateSource.PRODUCTION_ONLY, matched)
+                shelf != null -> ParsedDates(shelf.first.expiryFrom(made), made, shelf.first, opened, DateSource.COMPUTED, matched, production.monthOnly)
+                else -> ParsedDates(null, made, null, opened, DateSource.PRODUCTION_ONLY, matched, production.monthOnly)
             }
         }
 
         val guess = rest.lastOrNull()
         if (guess != null) {
             matched += guess.raw
-            return ParsedDates(guess.asExpiry, null, shelf?.first, opened, DateSource.GUESSED, matched)
+            return ParsedDates(guess.asExpiry, null, shelf?.first, opened, DateSource.GUESSED, matched, guess.monthOnly)
         }
         return ParsedDates(shelfLife = shelf?.first, openedDays = opened, matched = matched)
+    }
+
+    /**
+     * 在前一次结果 [previous] 和新识别结果 [fresh] 之间择优，必要时做互补合并：
+     * - 都有用信息时按可靠度分档：有字样到期日 > 生产日期+保质期 > 推测双日期 > 推测单日期 > 仅生产日期 > 仅保质期/开封天数 > 空；
+     * - 都没算出到期日，但合起来既有生产日期又有保质期时，自动合并推算到期日；
+     * - 同档次时，精确到日优于只到月份；精度相同选较新的 [fresh]。
+     */
+    fun pickBest(previous: ParsedDates?, fresh: ParsedDates?): ParsedDates? {
+        if (previous == null) return fresh
+        if (fresh == null) return previous
+
+        if (previous.expiry == null && fresh.expiry == null) {
+            val prod = fresh.production ?: previous.production
+            val shelf = fresh.shelfLife ?: previous.shelfLife
+            if (prod != null && shelf != null) {
+                val monthOnly = if (fresh.production != null) fresh.monthOnly else previous.monthOnly
+                return ParsedDates(
+                    expiry = shelf.expiryFrom(prod),
+                    production = prod,
+                    shelfLife = shelf,
+                    openedDays = fresh.openedDays ?: previous.openedDays,
+                    source = DateSource.COMPUTED,
+                    matched = (previous.matched + fresh.matched).distinct(),
+                    monthOnly = monthOnly,
+                )
+            }
+        }
+
+        val prevTier = previous.tier()
+        val freshTier = fresh.tier()
+        val winner = when {
+            freshTier > prevTier -> fresh
+            prevTier > freshTier -> previous
+            prevTier >= 1 -> when {
+                previous.monthOnly && !fresh.monthOnly -> fresh
+                !previous.monthOnly && fresh.monthOnly -> previous
+                else -> fresh
+            }
+            prevTier == 0 -> when {
+                fresh.shelfLife != null && previous.shelfLife == null -> fresh
+                previous.shelfLife != null && fresh.shelfLife == null -> previous
+                else -> fresh
+            }
+            else -> fresh
+        }
+        val other = if (winner === fresh) previous else fresh
+        return if (winner.openedDays == null && other.openedDays != null) {
+            winner.copy(openedDays = other.openedDays)
+        } else {
+            winner
+        }
+    }
+
+    private fun ParsedDates.tier(): Int = when {
+        source == DateSource.LABELED && expiry != null -> 5
+        source == DateSource.COMPUTED && expiry != null -> 4
+        source == DateSource.GUESSED && expiry != null && production != null -> 3
+        source == DateSource.GUESSED && expiry != null -> 2
+        source == DateSource.PRODUCTION_ONLY && production != null -> 1
+        shelfLife != null || openedDays != null -> 0
+        else -> -1
     }
 
     /** 全角转半角、繁体转简体，并修正识别里常见的 O→0、l→1、斜杠读成竖线或 1 的混淆。长度不变。 */
