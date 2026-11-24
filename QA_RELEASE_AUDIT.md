@@ -277,6 +277,27 @@
 - `app/src/main/res/values/strings.xml`
 - `app/src/main/res/values-en/strings.xml`
 
+### 第四轮（2026-11-24，重拍/换图择优识别与必填提示）
+
+#### 改动内容
+
+- **全入口拍照/选图自动识别与统一择优**：`ScanScreen` 新增 `ScanMode.RESCAN`（编辑页日期卡片「重拍识别 / 拍照识别日期」），且 `DATE` / `PHOTO` / `RESCAN` 三种模式均启用实时预览与成片 OCR；从相册选图不混入预览帧。`DateParser.pickBest` 按可靠度分档择优（`LABELED > COMPUTED > GUESSED(双日期) > GUESSED(单日期) > PRODUCTION_ONLY > 仅保质期/开封天数 > 空`）、同档精确到日优先于只到月、同精度选新结果，并在两张均无到期日时自动将「生产日期 + 保质期」互补合并推算到期日，同时补充任一方的「开封后 N 天」。
+- **保护已确认日期**：已有保存日期或用户手动修改过日期后，点击照片「换图」不再静默覆盖原日期，而是在识别到不同日期时展示一键「使用」建议条；点击「重拍识别」或新建尚未手改日期时自动更新。
+- **全应用必填提示与交互**：统一新增必填 `*` 标记、`FieldError` 就近红字提示与底部 `BottomActionBar` 缺失汇总（`还差：…`）；编辑页与加入家庭页提交按钮保持可点，未填完整时点击即标红框并自动滚动/聚焦首个缺失项，填完即时消错；创建家庭弹窗与修改称呼弹窗确认时同样就近提示。
+- **资源清理**：移除未使用的 `scan_saving` 中英文字符串。
+
+#### 构建与回归
+
+被测构建：`app/build/outputs/apk/release/xianji-1.3.0.apk`（已同步覆盖 `dist/xianji-1.3.0.apk`），`23,457,087` 字节，2026-11-24 11:17:48（UTC−5）生成，R8 混淆开启；`aapt` 显示 `versionCode='4' versionName='1.3.0'`；`apksigner` 验证 v2/v3 签名通过，v3 签名者 `CN=Xianji, O=hxl-make`（RSA 3072，证书 SHA-256 `2de48ae9b3aadffefb1907f273ffab2d9801ea8f0b7046c81bc799ba31e51e82`）。
+
+测试环境：模拟器 `xianjiprice`（Android 15 / API 35，系统语言英文，`adb install -r` 覆盖安装）。
+
+| 检查 | 结果 |
+| --- | --- |
+| 单元测试 `testDebugUnitTest` | 118 个：117 通过、0 失败、0 错误、1 跳过（`DesktopPeerHarness`），含 `DateParserTest` 新增 5 个择优/互补/精度用例 |
+| `lintRelease` | 0 个错误、4 个警告（`AppBundleLocaleChanges`、`ChromeOsAbiSupport`、`ObsoleteSdkInt`、`TypographyDashes`），`UnusedResources` 已消除，证据见 `qa/evidence/lint-release-1.3.0-r4.txt` |
+| 模拟器回归（`xianjiprice`） | R4-01 空表单直接点「Save」弹出红框、就近提示、`Name *` 与底部「Missing: Expiry date, Name」：PASS（`qa/evidence/10-required-hints.png`）<br>R4-02 编辑页点「Scan date」从相册选葡萄干样图，识别为「Oct 1, 2021」，日期报错消退仅剩「Missing: Name」：PASS（`qa/evidence/11-rescan-date-found.png`）<br>R4-03 编辑页点照片「Change」换巧克力样图，自动识别并更新到期日为「Dec 13, 2014」：PASS（`qa/evidence/12-photo-replace-date.png`）<br>R4-04 输入名称「Raisin」后红框、`Please enter an item name` 与「Missing: Name」均消失，返回放弃不留脏数据：PASS |
+
 ---
 
 ## 七、性能（只供参考，不作上线判断）
