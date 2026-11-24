@@ -4,19 +4,26 @@
 执行日期：2026-11-02
 执行人：Claude（Claude Code 会话）。**注意：本轮审查者同时开发了其中两批功能（吃药提醒、「吃完了」点赞），不是独立审查，见第一节第 2 条。**
 
-本轮没有修改业务代码。新增的只有本报告和 `qa/evidence/` 里的证据文件，都没有提交 git。
+本报告分两轮：
+
+- **第一轮（审查）**：没有修改业务代码，结论是 C。下面第一到第八节是第一轮的原始记录，保留不改。
+- **第二轮（修复）**：你授权「修复阻断和安全项」后做的修复和回归，见第六节和文末的「第二轮结论」。
+
+第二轮的代码改动已提交（`80e1892`）；第三轮（2026-11-23）的小修复见第六节末尾。
 
 ---
 
-## 结论速览
+## 结论速览（第二轮修复后）
 
 | 判定项 | 结论 |
 | --- | --- |
-| Android 模拟器阶段 | **未完成**：34 个运行用例里 21 个通过、0 个失败，10 个未执行，3 个受阻 |
-| Android 正式上线 | **C：阻断上线**。版本号没更新、正式包用的是调试签名，这两项是硬门禁；修好后仍是 B（缺真机、隐私合规、安全问题待定） |
+| Android 模拟器阶段 | **未完成**。第一轮 34 个运行用例里 21 个通过；第二轮在最终构建上重跑了受修复影响的 9 个用例，全部通过。其余用例没在最终构建上重跑 |
+| Android 正式上线 | **B：证据还不充分**。P1 阻断项（F-01、F-02）和安全项（F-03、F-04、F-05、F-06）都已修复并回归；还缺真机测试、隐私政策需要你审阅、发布渠道没定 |
 | iOS 当前状态 | **未开发**：仓库里没有 iOS 代码，没有可检查、可构建、可运行的对象 |
 | iOS 正式上线 | 不在本次范围；如果要做 iOS，结论是 B（没有任何证据） |
-| 本次发布范围整体 | 只能考虑 Android 单独发布，当前结论 **C** |
+| 本次发布范围整体 | 只能考虑 Android 单独发布，当前结论 **B** |
+
+第一轮的结论是 C（阻断），原因是版本号没更新、正式包用调试签名。
 
 ---
 
@@ -174,7 +181,101 @@
 
 ## 六、修复记录
 
-本轮没有修改业务代码。
+第一轮没有修改业务代码。
+
+### 第二轮（2026-11-02，你授权「修复阻断和安全项」）
+
+授权时确认的两项选择：
+
+- 签名方案：「新密钥 + 签名轮换」。
+- 隐私合规：「这次一起加」。
+
+按文档第八部分执行：保留修复前的证据（第四节原表不改），尽量小范围修改，补自动化回归，在最终构建上重新验证。
+
+#### 修复状态
+
+| 编号 | 状态 | 怎么修的 | 回归证据 |
+| --- | --- | --- | --- |
+| F-01 版本号 | **已修复** | 版本号改为 1.3.0 / versionCode 4 | aapt：`versionCode='4' versionName='1.3.0'`；关于页显示「Version 1.3.0」 |
+| F-02 调试签名 | **已修复（有保留）** | 生成正式密钥（RSA 3072，`CN=Xianji, O=hxl-make`）；用签名轮换（APK 签名方案 v3）证明它和旧的调试证书同属一个开发者；`assembleRelease` 打包后自动签名。密钥放在 `F:\claude_env\keys`，不进仓库；`local.properties` 指向这个目录 | `apksigner verify`：Android 9 及以上认新密钥，Android 8 认旧证书。模拟器上从 1.2.0 覆盖安装 1.3.0 成功，数据保留，系统记录为 `signatures:[新] past signatures:[旧, 新]` |
+| F-03 邀请码可离线破解 | **已修复** | 邀请码加入改用 SPAKE2（P-256，新文件 `sync/Spake2.kt`）：截下的数据没法离线试码。尝试次数在握手开始时就扣除，并发连接也只有 5 次机会，用完立即换码。新版本和 1.3 之前的版本之间，邀请码加入双向拒绝，提示两边都升级；日常同步不受影响 | 单测 `JoinSecurityTest` 8 个：点运算和 Java 自带 EC 实现交叉核对；中间人截下请求后离线试码（猜错时连真码也解不开）；并发猜码共享 5 次机会；旧版本加入被拒；不把码交给旧版本。模拟器：错误邀请码有提示，正确邀请码加入成功 |
+| F-04 备份带走家庭身份 | **已修复** | 新增 `res/xml/backup_rules.xml`（Android 11 及以下）和 `data_extraction_rules.xml`（Android 12 起，云备份和换机迁移都排除），排除 `datastore/family.preferences_pb` | 单测 `BackupRulesTest` 3 个。模拟器上用系统本地备份（`bmgr backupnow`）实测：备份里有设置、数据库和照片，没有 `family.preferences_pb`（手机上这个文件是存在的） |
+| F-05 设备时钟偏差 | **已修复** | 新增同步时钟 `data/SyncClock.kt`（混合逻辑时钟）：本机修改时间取「系统时间」和「见过的最大修改时间 + 1」中大的一个；同步收到家人数据时记下对方的时间；重启后从数据库里最大的修改时间接着往上走。只影响同步比较用的 updatedAt，显示给人看的时间不变 | 单测 `SyncClockTest` 3 个（含「快一小时的手机不再一直压过家人」）。模拟器：吃完、同步、点赞的流程正常 |
+| F-06 隐私合规 | **已修复，待你审阅** | 首次启动（以及政策版本更新后）弹出同意页：不同意就退出；同意前不显示内容，也不开始和家人同步。「关于」页加了隐私政策全文。政策按代码实际行为起草，写明了 Google ML Kit | 模拟器：不同意 → 退出，重开再问；能读全文；同意后旧数据都在；重启后不再询问。备份里能看到 ML Kit 的 `datatransport` 事件队列，说明它确实会排队上报数据，政策里必须写明 |
+| F-09 Lint 报错 | **已修复** | 补上只在 Android 11 及以下声明的 COARSE 定位权限 | `lintRelease`：0 个错误，4 个警告（都是第一轮就有的） |
+| F-07、F-08、F-10、F-11、F-12、F-13 | 未修复 | 不属于这次授权的「阻断和安全项」 | — |
+
+#### 改动的文件
+
+- 构建与配置：
+  - `app/build.gradle.kts`：版本号、签名任务
+  - `app/src/main/AndroidManifest.xml`：备份规则、COARSE 定位权限
+  - `res/xml/backup_rules.xml`、`res/xml/data_extraction_rules.xml`（新文件）
+  - `local.properties`：签名目录，这个文件不进 git
+  - `docs/开发说明.md`：签名说明
+- 同步：
+  - `sync/Spake2.kt`（新文件）
+  - `SyncPeer.kt`、`SyncModels.kt`、`RoomSyncStore.kt`、`FamilyManager.kt`
+- 数据：
+  - `data/SyncClock.kt`（新文件）
+  - `AppDatabase.kt`：只新增了读取最大修改时间的查询，表结构不变，所以不需要数据库迁移
+  - `ItemRepository.kt`、`LikeRepository.kt`、`SettingsRepository.kt`
+- 界面：
+  - `ui/privacy/PrivacyScreens.kt`（新文件）
+  - `MainActivity.kt`、`XianjiApp.kt`、`ui/AppNav.kt`、`ui/me/AboutScreen.kt`、`ui/family/JoinScreen.kt`
+  - 两份 `strings.xml`：同意页、隐私政策、「请升级」提示
+- 测试（新文件）：`JoinSecurityTest`、`SyncClockTest`、`BackupRulesTest`
+
+#### 最终构建与回归
+
+被测构建：`app/build/outputs/apk/release/xianji-1.3.0.apk`，23,448,895 字节，2026-11-02 11:15（UTC−5）生成，R8 混淆开启，签名方式见 F-02。
+
+| 检查 | 结果 |
+| --- | --- |
+| 单元测试 `testDebugUnitTest` | 113 个：112 通过、0 失败、1 跳过（联调工具，按设计跳过） |
+| `lintRelease` | 0 个错误、4 个警告 |
+| 在最终构建上重跑的模拟器用例 | 共 9 项，全部通过：<br>R2-01 从 1.2.0 覆盖升级（签名轮换），数据保留<br>R2-02 首次启动同意页<br>R2-03 不同意就退出，重开再问<br>R2-04 阅读政策全文，系统返回键正常<br>R2-05 同意后数据都在，重启后不再询问<br>R2-06 关于页显示版本号和政策入口<br>R2-07 输错邀请码有提示<br>R2-08 用正确邀请码通过 SPAKE2 加入，物品同步给家人<br>R2-09 吃完后同步、收到家人点赞通知 |
+| 系统备份排除家庭身份 | 用 bmgr 本地传输实测通过 |
+| 没在最终构建上重跑的 | 第一轮的 A-02 到 A-13、A-16 到 A-21（相册识别、编辑、旋转、权限、搜索、删除、提醒、深色模式等）。这些功能的代码这次没改，但按文档要求，它们不能算作最终构建通过 |
+
+#### 修复后剩下的风险
+
+- **签名：** 为了让 Android 8 的老用户也能升级，v2 签名仍然是旧的调试证书。只看 v2 签名的地方（比如 Google Play，部分应用市场可能也是）仍会认为是调试签名。要完全去掉旧证书，得把最低系统提到 Android 9。
+- **密钥备份：** `F:\claude_env\keys` 里的四个文件一旦丢失，以后的版本就不能覆盖安装了，请马上另外备份。不要放进 git。
+- **新旧版本加入：** 1.2.0 的手机不能用邀请码加入 1.3.0 的家庭，反过来也不行（会提示升级）。已经在同一个家庭里的手机，日常同步不受影响。
+- **摇一摇加入：** 仍然没有密码学保护。主人只凭对方的称呼点同意，同一 Wi-Fi 下有人冒充或中间人拦截都可能骗过去。建议同意弹窗里再显示一个双方都能核对的短码。这次没有修。
+- **隐私政策：** 是按代码实际行为起草的，没有经过法务审阅。「联系我们」指向「意见反馈」，而反馈邮箱（F-08）还是空的，上架前必须填上。
+- **同步时钟：** 一台时间严重超前（比如调到 2099 年）的手机，会把全家同步用的修改时间都带到那个时间。比较结果仍然一致、正确，只是这个时间戳不再接近真实时间。这个时间戳不会显示给用户。
+
+### 第三轮（2026-11-23，小修复）
+
+#### 修复状态
+
+| 编号 | 状态 | 怎么修的 | 回归证据 |
+| --- | --- | --- | --- |
+| F-08 意见反馈邮箱 | **已修复** | `app/build.gradle.kts` 填入 `2621393277@proton.me`，两份 `strings.xml` 隐私政策第九条同步写明该邮箱 | 构建产物 `BuildConfig.FEEDBACK_EMAIL` 已包含 `2621393277@proton.me`；模拟器点「Send feedback」可调起 Gmail 客户端（因未登录账号未能进写信页，记 BLOCKED） |
+| F-07 保存防重入 | **已修复** | `EditState` 加 `saving` 标志，`canSave` 排除 `saving`/`saved`，`save()` 同步置位并在异常时复位；保存期间按钮禁用且忽略返回 | 模拟器上快速连点 3 次「Save」只生成 1 条物品（`qa/evidence/09-triple-tap-save-one-item.png`） |
+| F-10 体验问题 | **部分修复** | `EditViewModel` 记录初始快照并提供 `hasChanges()`；编辑页有未保存改动时按系统返回键或顶部返回箭头均弹出「放弃修改？」确认弹窗。拒绝相机权限后的再次申请未修改 | 模拟器：有改动返回弹窗、点「Keep editing」保留内容、顶部返回箭头弹窗、点「Discard」放弃不保存、无改动直接返回均 PASS（`qa/evidence/08-discard-dialog.png`） |
+
+#### 构建与回归
+
+被测构建：`app/build/outputs/apk/release/xianji-1.3.0.apk`（已复制为 `dist/xianji-1.3.0.apk`），23,452,991 字节，2026-11-23 10:34（UTC−5）生成，R8 混淆开启；`aapt` 显示 `versionCode='4' versionName='1.3.0'`；`apksigner` 验证 v2/v3 签名通过，v3 签名者 `CN=Xianji, O=hxl-make`（RSA 3072，证书 SHA-256 `2de48ae9b3aadffefb1907f273ffab2d9801ea8f0b7046c81bc799ba31e51e82`）。
+
+测试环境：模拟器 `xianjiprice`（Android 15 / API 35，系统语言英文，全新安装 `com.xianji.app`，未升级旧数据）。
+
+| 检查 | 结果 |
+| --- | --- |
+| 单元测试 `testDebugUnitTest` | 113 个：112 通过、0 失败、0 错误、1 跳过（`DesktopPeerHarness`） |
+| `lintRelease` | 0 个错误、4 个警告（`AppBundleLocaleChanges`、`ChromeOsAbiSupport`、`ObsoleteSdkInt`、`TypographyDashes`），证据见 `qa/evidence/lint-release-1.3.0-r3.txt` |
+| 模拟器回归（全新安装） | R3-01 有改动按系统返回键弹「Discard changes?」：PASS（`qa/evidence/08-discard-dialog.png`）<br>R3-02 点「Keep editing」留在编辑页且保留输入：PASS<br>R3-03 点顶部返回箭头弹出「Discard changes?」：PASS<br>R3-04 点「Discard」返回首页且未保存：PASS<br>R3-05 无改动直接按系统返回键不弹窗返回：PASS<br>R3-06 快速连点 3 次「Save」仅保存 1 条物品：PASS（`qa/evidence/09-triple-tap-save-one-item.png`）<br>R3-07 「Me → Send feedback」核对收件人：BLOCKED（已验证调起 Gmail 客户端，但模拟器未登录邮箱账号，停在添加邮箱页无法进入写信界面） |
+
+#### 改动的文件
+
+- `app/build.gradle.kts`
+- `app/src/main/java/com/xianji/app/ui/edit/EditViewModel.kt`
+- `app/src/main/java/com/xianji/app/ui/edit/EditScreen.kt`
+- `app/src/main/res/values/strings.xml`
+- `app/src/main/res/values-en/strings.xml`
 
 ---
 
