@@ -298,6 +298,28 @@
 | `lintRelease` | 0 个错误、4 个警告（`AppBundleLocaleChanges`、`ChromeOsAbiSupport`、`ObsoleteSdkInt`、`TypographyDashes`），`UnusedResources` 已消除，证据见 `qa/evidence/lint-release-1.3.0-r4.txt` |
 | 模拟器回归（`xianjiprice`） | R4-01 空表单直接点「Save」弹出红框、就近提示、`Name *` 与底部「Missing: Expiry date, Name」：PASS（`qa/evidence/10-required-hints.png`）<br>R4-02 编辑页点「Scan date」从相册选葡萄干样图，识别为「Oct 1, 2021」，日期报错消退仅剩「Missing: Name」：PASS（`qa/evidence/11-rescan-date-found.png`）<br>R4-03 编辑页点照片「Change」换巧克力样图，自动识别并更新到期日为「Dec 13, 2014」：PASS（`qa/evidence/12-photo-replace-date.png`）<br>R4-04 输入名称「Raisin」后红框、`Please enter an item name` 与「Missing: Name」均消失，返回放弃不留脏数据：PASS |
 
+### 第五轮（2026-11-26，1.4.0 原型功能补齐）
+
+#### 改动内容
+
+- **本地备份与恢复（对应 F-02 补充能力与原型 `Me` 页）**：新增 `data/BackupManager.kt` 与 `SettingsRepository.restoreBackup`，在「我的 → 物品与设置 → 备份与恢复」中通过系统文件选择器（SAF `CreateDocument` / `OpenDocument`）将未删除物品（含在用与已处理记录）、照片、点赞、家庭群消息与提醒设置打包导出为 `.zip` 或合并恢复。严格校验条目数量、体积上限与照片文件名（`SyncMerge.safePhotoName` 防路径穿越），且**不导出家庭身份与家庭密钥**（与 F-04 一致）。
+- **邀请二维码 + 一键复制/分享 + 扫码加入（对应原型 `Invite` / `Join` 页）**：引入纯 Java 离线库 `com.google.zxing:core:3.5.3`（无原生库膨胀、无联网与遥测，隐私政策第四条保持准确），新增 `sync/InviteQr.kt`。邀请家人页实时渲染邀请二维码，并新增「复制邀请码」与「分享邀请」按钮；加入家庭页新增「扫码加入 / 扫一扫二维码」（`ScanMode.QR`，支持相机实时取景与相册选图），自动填入地址与 6 位邀请码，已填称呼时直接发起加入。
+- **提醒页内直接一键处理（对应原型 `Alerts` 页）**：`DueItem` 新增向后兼容字段 `uid`（默认空串），`AlertsScreen` 对单件物品的快过期/已过期提醒匹配在用物品（优先 `uid`，兼容旧记录按名称+位置回退匹配），直接展示「吃完了/用完了」与「扔掉了」快捷按钮，处理后即时切换为「已标记吃完了 / 已标记用完了 / 已标记扔掉了」并标为已读。
+- **家庭动态时间线与成员贡献数（对应原型 `Family` 页）**：新增 `ui/family/FamilyFeed.kt` 与 `ItemDao.observeAllNonDeleted()`（数据库仍为 v7，无需迁移），家庭页成员卡片右侧展示每人「添加了 N 件」，下方新增「家庭动态」时间线（按时间倒序汇总加入家庭、添加物品、吃完/用完/扔掉与点赞记录）。
+- **工作区清理**：移除根目录遗留的未跟踪导出清单文件 `manifest-*.json`。
+
+#### 构建与回归
+
+被测构建：`app/build/outputs/apk/release/xianji-1.4.0.apk`（已同步复制为 `dist/xianji-1.4.0.apk`），`23,539,007` 字节，2026-11-26 05:58:21（UTC−5）生成，R8 混淆与资源压缩开启；`aapt` 显示 `versionCode='5' versionName='1.4.0'`；`apksigner` 验证 v2/v3 签名通过，v3 签名者 `CN=Xianji, O=hxl-make`（RSA 3072，证书 SHA-256 `2de48ae9b3aadffefb1907f273ffab2d9801ea8f0b7046c81bc799ba31e51e82`）。
+
+测试环境：模拟器 `xianjiprice`（Android 15 / API 35，系统语言英文，从 `1.3.0` 执行 `adb install -r` 覆盖升级，测试后已恢复原有单机物品状态并安全关机）。
+
+| 检查 | 结果 |
+| --- | --- |
+| 单元测试 `testDebugUnitTest` | 127 个：126 通过、0 失败、0 错误、1 跳过（`DesktopPeerHarness`），新增 `BackupManagerTest`、`InviteQrTest`、`FamilyFeedTest`、`AlertMatchTest` |
+| `lintRelease` | 0 个错误（业务代码仅原有的 `AppBundleLocaleChanges`、`ChromeOsAbiSupport`、`ObsoleteSdkInt`、`TypographyDashes` 警告，无 `UnusedResources`），证据见 `qa/evidence/lint-release-1.4.0.txt` |
+| 模拟器回归（`xianjiprice`） | R5-01 `1.3.0 → 1.4.0` 覆盖升级成功，原有物品（Yogurt）与未读提醒保留，关于页显示 `1.4.0`，零崩溃：PASS<br>R5-02 提醒页单件过期提醒直接显示「Ate it / Tossed it」按钮，点击「Ate it」即时变为「Marked as eaten」并消去未读红点：PASS（`qa/evidence/13-alerts-inline-actions.png`、`qa/evidence/14-alerts-marked-eaten.png`）<br>R5-03 「Me → Backup & restore」展示导出/恢复说明与入口弹窗：PASS（`qa/evidence/15-me-backup-dialog.png`）<br>R5-04 「Join a family」展示「Scan QR code」卡片与入口：PASS（`qa/evidence/16-join-qr-card.png`）<br>R5-05 创建家庭后成员列表显示「Added 1」，下方展示「Family activity」时间线；「Invite family」渲染实时二维码，点「Copy code」将 6 位邀请码写入系统剪贴板：PASS（`qa/evidence/18-family-feed-and-counts.png`、`qa/evidence/19-invite-qr-and-copied.png`） |
+
 ---
 
 ## 七、性能（只供参考，不作上线判断）
