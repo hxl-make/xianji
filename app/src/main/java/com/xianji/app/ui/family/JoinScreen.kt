@@ -62,6 +62,7 @@ import com.xianji.app.AppContainer
 import com.xianji.app.R
 import com.xianji.app.sync.FamilyInfo
 import com.xianji.app.sync.FamilySync
+import com.xianji.app.sync.InvitePayload
 import com.xianji.app.sync.JoinResult
 import com.xianji.app.ui.appViewModel
 import com.xianji.app.ui.components.BackHeader
@@ -147,6 +148,46 @@ class JoinViewModel(private val c: AppContainer) : ViewModel() {
             .filter { ch -> ch.isLetterOrDigit() || ch == '.' || ch == ':' || ch == '-' }
             .joinToString("")
         it.copy(manualAddress = address, target = JoinTarget.Manual, error = null)
+    }
+
+    /** 扫完家庭二维码后回来：自动填好邀请码和手机地址，已经填过称呼的直接发起加入。 */
+    fun consumePendingQr(): Boolean {
+        val payload = c.pendingQrInvite ?: return false
+        c.pendingQrInvite = null
+        applyQr(payload)
+        return form.value.name.isBlank()
+    }
+
+    fun applyQr(payload: InvitePayload) {
+        val currentNear = c.sync.nearby.value.values.filter { it.inviting }
+        val matchedWifi = currentNear.firstOrNull { near ->
+            payload.addresses.any { addr -> addr.substringBefore(':') == near.address.address?.hostAddress }
+        } ?: currentNear.firstOrNull { payload.familyName.isNotEmpty() && it.familyName == payload.familyName }
+            ?: currentNear.singleOrNull()
+        val manual = payload.addresses.firstOrNull().orEmpty()
+        val nextTarget = when {
+            matchedWifi != null -> JoinTarget.Wifi(matchedWifi.key)
+            manual.isNotEmpty() -> JoinTarget.Manual
+            else -> form.value.target
+        }
+        val needName = form.value.name.isBlank()
+        form.update {
+            it.copy(
+                code = payload.code,
+                target = nextTarget,
+                manualAddress = if (matchedWifi == null && manual.isNotEmpty()) manual else it.manualAddress,
+                error = if (needName) R.string.join_qr_filled else null,
+            )
+        }
+        val updated = form.value
+        val targetReady = when (updated.target) {
+            null -> false
+            JoinTarget.Manual -> updated.manualAddress.isNotBlank()
+            else -> true
+        }
+        if (!updated.busy && updated.name.isNotBlank() && updated.code.length == 6 && targetReady) {
+            join()
+        }
     }
 
     /** 搜 30 秒蓝牙设备。 */
@@ -237,7 +278,13 @@ class JoinViewModel(private val c: AppContainer) : ViewModel() {
 }
 
 @Composable
-fun JoinScreen(onBack: () -> Unit, onDone: () -> Unit) {
+fun JoinScreen(
+    qrToken: Long? = null,
+    onQrConsumed: () -> Unit = {},
+    onScanQr: () -> Unit = {},
+    onBack: () -> Unit,
+    onDone: () -> Unit,
+) {
     val vm = appViewModel { c, _ -> JoinViewModel(c) }
     val state by vm.state.collectAsStateWithLifecycle()
     val f = state.form
@@ -272,6 +319,14 @@ fun JoinScreen(onBack: () -> Unit, onDone: () -> Unit) {
         var phoneCardY by remember { mutableStateOf(0) }
         var codeCardY by remember { mutableStateOf(0) }
 
+        LaunchedEffect(qrToken) {
+            if (qrToken != null) {
+                val needName = vm.consumePendingQr()
+                onQrConsumed()
+                if (needName) scrollState.animateScrollTo(0)
+            }
+        }
+
         val missingName = f.name.isBlank()
         val missingPhone = f.target == null
         val missingAddress = f.target == JoinTarget.Manual && f.manualAddress.isBlank()
@@ -300,6 +355,7 @@ fun JoinScreen(onBack: () -> Unit, onDone: () -> Unit) {
 
             ShakeEffect(enabled = !f.busy) { vm.shake() }
             ShakeCard(f, onTap = vm::shake, onChoose = vm::knock)
+            QrCard(enabled = !f.busy, onScanQr = onScanQr)
 
             XCard(Modifier.onGloballyPositioned { phoneCardY = it.positionInParent().y.toInt() }, spacing = 8.dp) {
                 FieldLabel(stringResource(R.string.join_pick_phone), required = true)
@@ -345,9 +401,9 @@ fun JoinScreen(onBack: () -> Unit, onDone: () -> Unit) {
                 XDivider(Modifier.padding(vertical = 4.dp))
                 Choice(stringResource(R.string.join_manual), f.target == JoinTarget.Manual) { vm.select(JoinTarget.Manual) }
                 if (f.target == JoinTarget.Manual) {
-                    // 选中后直接把光标放进地址框，框会自动滚到键盘上方
+                    // 手动选中时直接把光标放进地址框；扫码自动填好地址时不抢焦点
                     val focus = remember { FocusRequester() }
-                    LaunchedEffect(Unit) { focus.requestFocus() }
+                    LaunchedEffect(Unit) { if (f.manualAddress.isEmpty()) focus.requestFocus() }
                     TextInput(
                         f.manualAddress,
                         vm::setManual,
@@ -442,6 +498,22 @@ private fun ShakeCard(f: JoinForm, onTap: () -> Unit, onChoose: (FamilySync.Near
             )
         }
         f.shakeError?.let { Text(stringResource(it), fontSize = 14.sp, color = c.expiredFg) }
+    }
+}
+
+/** 扫码加入：扫家人邀请页上的二维码，一次填好地址和 6 位邀请码。 */
+@Composable
+private fun QrCard(enabled: Boolean, onScanQr: () -> Unit) {
+    val c = Xj.colors
+    XCard(spacing = 10.dp) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            IconBadge(XjIcons.QrCode, background = c.tint, tint = c.accent, size = 52.dp)
+            Column(Modifier.weight(1f)) {
+                Text(stringResource(R.string.join_qr_title), fontSize = 17.sp, fontWeight = FontWeight.Bold, color = c.text)
+                Text(stringResource(R.string.join_qr_text), fontSize = 13.sp, color = c.textMuted)
+            }
+        }
+        SecondaryButton(stringResource(R.string.join_scan_qr), onScanQr, Modifier.fillMaxWidth(), enabled = enabled, icon = XjIcons.QrCode)
     }
 }
 

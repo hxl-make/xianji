@@ -34,9 +34,12 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.ViewModel
@@ -46,6 +49,7 @@ import com.xianji.app.AppContainer
 import com.xianji.app.R
 import com.xianji.app.data.ChatMessage
 import com.xianji.app.data.FamilyPrefs
+import com.xianji.app.data.ItemStatus
 import com.xianji.app.data.Member
 import com.xianji.app.data.ReminderLog
 import com.xianji.app.domain.Fmt
@@ -75,6 +79,8 @@ data class FamilyUi(
     val prefs: FamilyPrefs = FamilyPrefs(),
     val members: List<Member> = emptyList(),
     val itemCount: Int = 0,
+    val addedCounts: Map<String, Int> = emptyMap(),
+    val feed: List<FeedEvent> = emptyList(),
     val online: List<String> = emptyList(),
     val lastSync: FamilySync.LastSync? = null,
     val syncing: Boolean = false,
@@ -85,14 +91,27 @@ data class FamilyUi(
 
 class FamilyViewModel(private val c: AppContainer) : ViewModel() {
     val state: StateFlow<FamilyUi> = combine(
-        combine(c.family.prefs, c.members.observeAll(), c.items.observeActive()) { p, m, items -> Triple(p, m, items.size) },
+        combine(c.family.prefs, c.members.observeAll(), c.items.observeAllNonDeleted(), c.likes.observe()) { p, m, allItems, likes ->
+            val activeCount = allItems.count { it.status == ItemStatus.ACTIVE }
+            val counts = memberAddedCounts(m, allItems, p)
+            val feed = buildFamilyFeed(m, allItems, likes, p)
+            FamilyDataSlice(p, m, activeCount, counts, feed)
+        },
         combine(c.sync.nearby, c.sync.lastSync, c.sync.syncing) { near, last, syncing -> Triple(near, last, syncing) },
         c.reminderLogs.observeFamilyBanner(),
         combine(c.chat.observeLatest(), c.chat.observeUnread()) { latest, unread -> latest to unread },
-    ) { (p, members, count), (near, last, syncing), banner, (latest, unread) ->
-        val online = near.values.filter { it.familyId == p.family?.id }.map { it.memberName }.distinct()
-        FamilyUi(true, p, members, count, online, last, syncing, banner, latest, unread)
+    ) { slice, (near, last, syncing), banner, (latest, unread) ->
+        val online = near.values.filter { it.familyId == slice.prefs.family?.id }.map { it.memberName }.distinct()
+        FamilyUi(true, slice.prefs, slice.members, slice.itemCount, slice.addedCounts, slice.feed, online, last, syncing, banner, latest, unread)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), FamilyUi())
+
+    private data class FamilyDataSlice(
+        val prefs: FamilyPrefs,
+        val members: List<Member>,
+        val itemCount: Int,
+        val addedCounts: Map<String, Int>,
+        val feed: List<FeedEvent>,
+    )
 
     fun create(name: String, myName: String) = viewModelScope.launch { c.familyManager.create(name.trim(), myName.trim()) }
     fun leave() = viewModelScope.launch { c.familyManager.leave() }
@@ -135,6 +154,7 @@ fun FamilyScreen(onInvite: () -> Unit, onJoin: () -> Unit, onChat: () -> Unit) {
                     ChatEntry(state, onChat)
                     SyncStatus(state)
                     Members(state)
+                    if (state.feed.isNotEmpty()) FamilyFeedCard(state.feed)
                 }
             }
         }
@@ -312,16 +332,70 @@ private fun Members(state: FamilyUi) {
             if (index > 0) XDivider(Modifier.padding(start = 56.dp))
             val isMe = m.id == state.prefs.myId
             val isNew = today.toEpochDay() - Fmt.dateOf(m.joinedAt).toEpochDay() <= 3 && m.id != ownerId
+            val addedCount = state.addedCounts[m.id] ?: 0
             Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 MemberAvatar(m.name, m.id, isMe, avatar = m.avatar)
-                Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(if (isMe) stringResource(R.string.family_member_me, m.name) else m.name, fontSize = 15.sp, fontWeight = FontWeight.Medium, color = c.text)
-                    when {
-                        m.id == ownerId -> Tag(stringResource(R.string.family_owner))
-                        isNew -> Tag(stringResource(R.string.family_new_member))
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(if (isMe) stringResource(R.string.family_member_me, m.name) else m.name, fontSize = 15.sp, fontWeight = FontWeight.Medium, color = c.text)
+                        when {
+                            m.id == ownerId -> Tag(stringResource(R.string.family_owner))
+                            isNew -> Tag(stringResource(R.string.family_new_member))
+                        }
                     }
+                    Text(stringResource(R.string.family_joined_on, Fmt.shortDate(res(), Fmt.dateOf(m.joinedAt), today)), fontSize = 12.sp, color = c.textMuted)
                 }
-                Text(stringResource(R.string.family_joined_on, Fmt.shortDate(res(), Fmt.dateOf(m.joinedAt), today)), fontSize = 13.sp, color = c.textMuted)
+                Text(
+                    pluralStringResource(R.plurals.family_added_count, addedCount, addedCount),
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = c.textSoft,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun FamilyFeedCard(feed: List<FeedEvent>) {
+    val c = Xj.colors
+    val today = LocalDate.now()
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(c.surface).padding(horizontal = 14.dp, vertical = 6.dp)) {
+        SectionTitle(stringResource(R.string.family_feed_title), Modifier.padding(top = 8.dp, bottom = 4.dp).padding(horizontal = 0.dp))
+        feed.forEachIndexed { index, event ->
+            if (index > 0) XDivider(Modifier.padding(start = 48.dp))
+            val actor = if (event.person.isMe) stringResource(R.string.family_feed_you) else event.person.name
+            val fullLine = when (event.kind) {
+                FeedKind.ADDED -> stringResource(R.string.family_feed_added, actor, event.target)
+                FeedKind.EATEN -> stringResource(R.string.family_feed_eaten, actor, event.target)
+                FeedKind.USED -> stringResource(R.string.family_feed_used, actor, event.target)
+                FeedKind.TOSSED -> stringResource(R.string.family_feed_tossed, actor, event.target)
+                FeedKind.LIKED -> stringResource(R.string.family_feed_liked, actor, event.target)
+                FeedKind.JOINED -> stringResource(R.string.family_feed_joined, actor)
+            }
+            Row(
+                Modifier.fillMaxWidth().padding(vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                MemberAvatar(event.person.name, event.person.id, event.person.isMe, size = 36.dp, avatar = event.person.avatar)
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(
+                        buildAnnotatedString {
+                            val idx = fullLine.indexOf(actor)
+                            if (idx >= 0) {
+                                append(fullLine.substring(0, idx))
+                                withStyle(SpanStyle(fontWeight = FontWeight.Bold)) { append(actor) }
+                                append(fullLine.substring(idx + actor.length))
+                            } else {
+                                append(fullLine)
+                            }
+                        },
+                        fontSize = 14.sp,
+                        color = c.text,
+                    )
+                    Text(Fmt.stamp(res(), event.at, today), fontSize = 12.sp, color = c.textMuted)
+                }
             }
         }
     }

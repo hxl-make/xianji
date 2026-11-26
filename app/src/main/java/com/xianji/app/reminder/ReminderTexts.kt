@@ -29,7 +29,14 @@ sealed interface ReminderContent {
 }
 
 @Serializable
-data class DueItem(val name: String, val location: String, val expiry: Long, val daysLeft: Long)
+data class DueItem(
+    val name: String,
+    val location: String,
+    val expiry: Long,
+    val daysLeft: Long,
+    /** 对应物品的 uid，提醒页直接点「吃完了／扔掉了」时按它找物品；旧版本记录为空。 */
+    val uid: String = "",
+)
 
 fun ReminderContent.encode(): String = SyncJson.encodeToString(ReminderContent.serializer(), this)
 

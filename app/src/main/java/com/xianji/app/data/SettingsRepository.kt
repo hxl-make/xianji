@@ -61,6 +61,14 @@ class SettingsRepository(private val context: Context) {
     suspend fun setLanguage(language: AppLanguage) = edit { it[Keys.language] = language.name }
     suspend fun setPrivacyAccepted(version: Int) = edit { it[Keys.privacyAccepted] = version }
 
+    /** 从备份恢复提醒设置，语言和隐私政策同意状态保持本机不变。 */
+    suspend fun restoreBackup(hour: Int, minute: Int, dayOf: Boolean, remindDays: Map<Category, Int>) = edit {
+        it[Keys.hour] = hour.coerceIn(0, 23)
+        it[Keys.minute] = minute.coerceIn(0, 59)
+        it[Keys.dayOf] = dayOf
+        remindDays.forEach { (cat, days) -> it[Keys.remind(cat)] = days.coerceIn(0, 365) }
+    }
+
     private suspend fun edit(block: (androidx.datastore.preferences.core.MutablePreferences) -> Unit) {
         context.dataStore.edit(block)
     }

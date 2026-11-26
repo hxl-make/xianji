@@ -10,6 +10,7 @@ import java.util.UUID
  */
 interface ItemRepository {
     fun observeActive(): Flow<List<Item>>
+    fun observeAllNonDeleted(): Flow<List<Item>> = observeActive()
     fun observeHandled(): Flow<List<Item>>
     fun observeHandledTotal(): Flow<Int>
     fun observeHandledCount(status: ItemStatus, from: Long, to: Long): Flow<Int>
@@ -41,6 +42,7 @@ class LocalItemRepository(
     override val localChanges: Flow<Unit> = changes
 
     override fun observeActive() = dao.observeActive()
+    override fun observeAllNonDeleted() = dao.observeAllNonDeleted()
     override fun observeHandled() = dao.observeHandled()
     override fun observeHandledTotal() = dao.observeHandledTotal()
     override fun observeHandledCount(status: ItemStatus, from: Long, to: Long) = dao.observeHandledCount(status, from, to)

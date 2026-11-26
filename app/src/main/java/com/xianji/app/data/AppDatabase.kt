@@ -32,6 +32,10 @@ interface ItemDao {
     @Query("SELECT * FROM items WHERE status = 'ACTIVE' AND deleted = 0")
     fun observeActive(): Flow<List<Item>>
 
+    /** 全部没删除的物品（含正在保存和已处理），供提醒页快捷处理和家庭动态使用。 */
+    @Query("SELECT * FROM items WHERE deleted = 0")
+    fun observeAllNonDeleted(): Flow<List<Item>>
+
     @Query("SELECT * FROM items WHERE status != 'ACTIVE' AND deleted = 0 ORDER BY handledAt DESC")
     fun observeHandled(): Flow<List<Item>>
 

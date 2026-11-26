@@ -150,6 +150,9 @@
     <string name="alerts_no_unread">没有未读提醒</string>
     <string name="alerts_empty_title">还没有提醒</string>
     <string name="alerts_empty_text">快过期的物品会在每天固定时间合并成一条提醒</string>
+    <string name="alerts_done_eaten">已标记吃完了</string>
+    <string name="alerts_done_used">已标记用完了</string>
+    <string name="alerts_done_tossed">已标记扔掉了</string>
 
     <!-- 已处理的物品 -->
     <string name="state_eaten">吃完了</string>
@@ -252,6 +255,8 @@
     <string name="scan_title_date">拍保质期</string>
     <string name="scan_hint_date">把日期放进框里，会自动识别</string>
     <string name="scan_hint_photo">拍商品外观，拍到日期也会自动识别</string>
+    <string name="scan_hint_qr">对准家人邀请页上的二维码</string>
+    <string name="scan_qr_invalid">没有识别到鲜记邀请二维码</string>
     <string name="scan_recognizing">正在识别…</string>
     <string name="scan_torch_on">打开补光</string>
     <string name="scan_torch_off">关闭补光</string>
@@ -308,6 +313,17 @@
     <string name="family_owner">创建者</string>
     <string name="family_new_member">新成员</string>
     <string name="family_joined_on">%1$s加入</string>
+    <plurals name="family_added_count">
+        <item quantity="other">添加了 %1$d 件</item>
+    </plurals>
+    <string name="family_feed_title">家庭动态</string>
+    <string name="family_feed_you">我</string>
+    <string name="family_feed_added">%1$s 添加了「%2$s」</string>
+    <string name="family_feed_eaten">%1$s 吃完了「%2$s」</string>
+    <string name="family_feed_used">%1$s 用完了「%2$s」</string>
+    <string name="family_feed_tossed">%1$s 扔掉了「%2$s」</string>
+    <string name="family_feed_liked">%1$s 赞了「%2$s」</string>
+    <string name="family_feed_joined">%1$s 加入了家庭</string>
     <string name="family_default_name">我们家</string>
     <string name="family_name_label">家庭名称</string>
 
@@ -333,6 +349,12 @@
     <string name="invite_shake_off">打开后，同一个 Wi-Fi 下的家人摇一摇就能申请加入</string>
     <string name="invite_or_code">或者用邀请码</string>
     <string name="invite_code_valid">这个页面开着时有效</string>
+    <string name="invite_copy_code">复制邀请码</string>
+    <string name="invite_copied">已复制</string>
+    <string name="invite_share">分享邀请</string>
+    <string name="invite_share_body">来加入鲜记家庭「%1$s」，一起管理家里的保质期！\n邀请码：%2$s（邀请页开着时有效）</string>
+    <string name="invite_share_address">\n局域网地址：%1$s</string>
+    <string name="invite_qr_hint">也可以让家人在「加入家庭」点「扫一扫二维码」</string>
     <string name="invite_waiting">等待家人加入…</string>
     <string name="invite_joined">%1$s 已加入</string>
     <string name="invite_how">家人怎么加入</string>
@@ -381,6 +403,10 @@
     <string name="join_shake_waiting">已发出申请，等待「%1$s」的%2$s同意…</string>
     <string name="join_shake_choose">附近有几个家庭开着摇一摇，选你要加入的：</string>
     <string name="join_shake_tap">摇不动？点这里</string>
+    <string name="join_qr_title">扫码加入</string>
+    <string name="join_qr_text">扫家人邀请页上的二维码，自动填好手机地址和邀请码</string>
+    <string name="join_scan_qr">扫一扫二维码</string>
+    <string name="join_qr_filled">已填入邀请码，请先填写上面的称呼再点加入</string>
     <string name="join_done_title">你已加入「%1$s」</string>
     <string name="join_done_text">邀请你的家人已经收到通知，其他家人打开鲜记时也会收到</string>
     <plurals name="join_done_shared">
@@ -410,6 +436,20 @@
     <plurals name="me_item_count">
         <item quantity="other">%1$d 件</item>
     </plurals>
+    <string name="me_backup">备份与恢复</string>
+    <string name="me_backup_text">把物品和照片导出成文件，换手机也能恢复</string>
+    <string name="me_backup_body">导出会把物品、照片、已处理记录、家庭群消息和提醒设置打包成一个 .zip 文件。恢复时会和手机上已有的数据合并，不会覆盖更新的改动。\n\n家庭连接信息不包含在备份里，换手机后请让家人重新邀请你。</string>
+    <string name="me_backup_export">导出备份文件</string>
+    <string name="me_backup_import">从备份文件恢复</string>
+    <string name="me_backup_busy">正在处理…</string>
+    <plurals name="me_backup_exported">
+        <item quantity="other">已导出备份（%1$d 件物品）</item>
+    </plurals>
+    <plurals name="me_backup_imported">
+        <item quantity="other">已恢复 %1$d 件物品</item>
+    </plurals>
+    <string name="me_backup_export_failed">导出失败，请换个位置再试</string>
+    <string name="me_backup_import_failed">备份文件无法读取，请选鲜记导出的 .zip 文件</string>
     <string name="me_language">语言</string>
     <string name="language_system">跟随系统</string>
     <string name="me_battery">提醒收不到？</string>

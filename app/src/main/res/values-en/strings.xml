@@ -163,6 +163,9 @@
     <string name="alerts_no_unread">No unread alerts</string>
     <string name="alerts_empty_title">No alerts yet</string>
     <string name="alerts_empty_text">Items that are about to expire are bundled into one alert at the same time each day.</string>
+    <string name="alerts_done_eaten">Marked as eaten</string>
+    <string name="alerts_done_used">Marked as used up</string>
+    <string name="alerts_done_tossed">Marked as tossed</string>
 
     <!-- 已处理的物品 -->
     <string name="state_eaten">Eaten</string>
@@ -272,6 +275,8 @@
     <string name="scan_title_date">Scan expiry date</string>
     <string name="scan_hint_date">Fit the date inside the frame and it\'s read automatically</string>
     <string name="scan_hint_photo">Take a photo — any date shown is read automatically</string>
+    <string name="scan_hint_qr">Point at the QR code on their invite screen</string>
+    <string name="scan_qr_invalid">Couldn\'t find a Xianji invite QR code</string>
     <string name="scan_recognizing">Reading…</string>
     <string name="scan_torch_on">Turn on flashlight</string>
     <string name="scan_torch_off">Turn off flashlight</string>
@@ -330,6 +335,18 @@
     <string name="family_owner">Owner</string>
     <string name="family_new_member">New</string>
     <string name="family_joined_on">Joined %1$s</string>
+    <plurals name="family_added_count">
+        <item quantity="one">Added %1$d</item>
+        <item quantity="other">Added %1$d</item>
+    </plurals>
+    <string name="family_feed_title">Family activity</string>
+    <string name="family_feed_you">You</string>
+    <string name="family_feed_added">%1$s added %2$s</string>
+    <string name="family_feed_eaten">%1$s ate %2$s</string>
+    <string name="family_feed_used">%1$s used up %2$s</string>
+    <string name="family_feed_tossed">%1$s tossed %2$s</string>
+    <string name="family_feed_liked">%1$s liked %2$s</string>
+    <string name="family_feed_joined">%1$s joined the family</string>
     <string name="family_default_name">Our family</string>
     <string name="family_name_label">Family name</string>
 
@@ -356,6 +373,12 @@
     <string name="invite_shake_off">When on, family on the same Wi-Fi can shake their phone to ask to join</string>
     <string name="invite_or_code">Or use an invite code</string>
     <string name="invite_code_valid">Works while this screen is open</string>
+    <string name="invite_copy_code">Copy code</string>
+    <string name="invite_copied">Copied</string>
+    <string name="invite_share">Share invite</string>
+    <string name="invite_share_body">Join “%1$s” on Xianji so we can track expiry dates together!\nInvite code: %2$s (valid while my invite screen is open)</string>
+    <string name="invite_share_address">\nWi-Fi address: %1$s</string>
+    <string name="invite_qr_hint">Or have them tap “Scan QR code” on Join a family</string>
     <string name="invite_waiting">Waiting for family to join…</string>
     <string name="invite_joined">%1$s joined</string>
     <string name="invite_how">How they join</string>
@@ -404,6 +427,10 @@
     <string name="join_shake_waiting">Request sent. Waiting for %2$s in %1$s to allow it…</string>
     <string name="join_shake_choose">A few families nearby have Shake to join on. Pick yours:</string>
     <string name="join_shake_tap">Can\'t shake? Tap here</string>
+    <string name="join_qr_title">Join by QR code</string>
+    <string name="join_qr_text">Scan the QR code on their invite screen to fill in the address and code</string>
+    <string name="join_scan_qr">Scan QR code</string>
+    <string name="join_qr_filled">Invite code filled in — enter your name above, then tap Join</string>
     <string name="join_done_title">You\'ve joined %1$s</string>
     <string name="join_done_text">The person who invited you has been notified. Others will be too when they open Xianji.</string>
     <plurals name="join_done_shared">
@@ -435,6 +462,22 @@
         <item quantity="one">%1$d</item>
         <item quantity="other">%1$d</item>
     </plurals>
+    <string name="me_backup">Backup &amp; restore</string>
+    <string name="me_backup_text">Save items and photos to a file, or restore them</string>
+    <string name="me_backup_body">Exporting saves your items, photos, finished history, family chat and reminder settings into one .zip file. Restoring merges them with what\'s already on this phone without overwriting newer changes.\n\nFamily keys aren\'t included — after switching phones, ask a family member to invite you again.</string>
+    <string name="me_backup_export">Export backup</string>
+    <string name="me_backup_import">Restore from backup</string>
+    <string name="me_backup_busy">Working…</string>
+    <plurals name="me_backup_exported">
+        <item quantity="one">Backup saved (%1$d item)</item>
+        <item quantity="other">Backup saved (%1$d items)</item>
+    </plurals>
+    <plurals name="me_backup_imported">
+        <item quantity="one">Restored %1$d item</item>
+        <item quantity="other">Restored %1$d items</item>
+    </plurals>
+    <string name="me_backup_export_failed">Couldn\'t save backup. Try another folder.</string>
+    <string name="me_backup_import_failed">Couldn\'t read that file. Pick a .zip backup from Xianji.</string>
     <string name="me_language">Language</string>
     <string name="language_system">System default</string>
     <string name="me_battery">Not getting reminders?</string>

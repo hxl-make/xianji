@@ -92,6 +92,8 @@ import com.xianji.app.domain.DateParser
 import com.xianji.app.domain.Fmt
 import com.xianji.app.domain.ParsedDates
 import com.xianji.app.domain.ScanOutcome
+import com.xianji.app.sync.InvitePayload
+import com.xianji.app.sync.InviteQr
 import com.xianji.app.ui.await
 import com.xianji.app.ui.components.PrimaryButton
 import com.xianji.app.ui.explanation
@@ -99,12 +101,14 @@ import com.xianji.app.ui.res
 import com.xianji.app.ui.theme.XjIcons
 import java.time.LocalDate
 import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.math.max
+import kotlin.math.min
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-enum class ScanMode { DATE, PHOTO, RESCAN }
+enum class ScanMode { DATE, PHOTO, RESCAN, QR }
 
 private val Blue = Color(0xFF0866FF)
 private val Ink = Color(0xFF1C1E21)
@@ -116,6 +120,7 @@ fun ScanScreen(
     onClose: () -> Unit,
     onResult: (ScanOutcome) -> Unit,
     onManual: () -> Unit,
+    onQrResult: (InvitePayload) -> Unit = {},
 ) {
     val context = LocalContext.current
     val container = (context.applicationContext as XianjiApp).container
@@ -134,13 +139,16 @@ fun ScanScreen(
 
     LightSystemBarIcons()
 
-    val recognizer = remember { TextRecognition.getClient(ChineseTextRecognizerOptions.Builder().build()) }
+    val recognizer = remember(mode) {
+        if (mode == ScanMode.QR) null else TextRecognition.getClient(ChineseTextRecognizerOptions.Builder().build())
+    }
     val executor = remember { Executors.newSingleThreadExecutor() }
+    val qrDelivered = remember { AtomicBoolean(false) }
+    DisposableEffect(recognizer) {
+        onDispose { recognizer?.close() }
+    }
     DisposableEffect(Unit) {
-        onDispose {
-            executor.shutdown()
-            recognizer.close()
-        }
+        onDispose { executor.shutdown() }
     }
 
     var live by remember { mutableStateOf<LiveScan?>(null) }
@@ -171,7 +179,11 @@ fun ScanScreen(
                     .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
                     .build()
                     .also { a ->
-                        a.setAnalyzer(executor, TextAnalyzer(recognizer) { text, w, h -> live = nextLiveScan(live, text, w, h) })
+                        if (mode == ScanMode.QR) {
+                            a.setAnalyzer(executor, QrAnalyzer(ContextCompat.getMainExecutor(context), qrDelivered, onQrResult))
+                        } else if (recognizer != null) {
+                            a.setAnalyzer(executor, TextAnalyzer(recognizer) { text, w, h -> live = nextLiveScan(live, text, w, h) })
+                        }
                         cases += a
                     }
                 runCatching {
@@ -193,11 +205,28 @@ fun ScanScreen(
             error = R.string.scan_photo_bad
             return
         }
+        if (mode == ScanMode.QR) {
+            val payload = withContext(Dispatchers.Default) {
+                val scaled = bitmap.scaledDown(1600)
+                val pixels = IntArray(scaled.width * scaled.height)
+                scaled.getPixels(pixels, 0, scaled.width, 0, 0, scaled.width, scaled.height)
+                InviteQr.decodeRgb(pixels, scaled.width, scaled.height)
+            }
+            if (payload != null && qrDelivered.compareAndSet(false, true)) {
+                onQrResult(payload)
+            } else if (payload == null) {
+                busy = false
+                error = R.string.scan_qr_invalid
+            }
+            return
+        }
         val path = container.photos.save(bitmap)
-        val still: ParsedDates? = runCatching {
-            val input = withContext(Dispatchers.Default) { InputImage.fromBitmap(bitmap.scaledDown(2048), 0) }
-            DateParser.parse(recognizer.process(input).await().text, LocalDate.now())
-        }.getOrNull()
+        val still: ParsedDates? = recognizer?.let { rec ->
+            runCatching {
+                val input = withContext(Dispatchers.Default) { InputImage.fromBitmap(bitmap.scaledDown(2048), 0) }
+                DateParser.parse(rec.process(input).await().text, LocalDate.now())
+            }.getOrNull()
+        }
         val liveCandidate = if (fromCamera) live?.takeIf { SystemClock.elapsedRealtime() - it.at < 3_000 }?.parsed else null
         val best = DateParser.pickBest(liveCandidate, still)
         onResult(ScanOutcome(path, best))
@@ -241,7 +270,7 @@ fun ScanScreen(
             Box(Modifier.weight(1f).fillMaxWidth()) {
                 if (granted) {
                     AndroidView(factory = { previewView }, modifier = Modifier.fillMaxSize())
-                    Overlay(live, showFrame = mode != ScanMode.PHOTO)
+                    Overlay(live, showFrame = mode != ScanMode.PHOTO, squareFrame = mode == ScanMode.QR)
                 } else {
                     PermissionPane(
                         asked = asked,
@@ -259,7 +288,13 @@ fun ScanScreen(
                 }
 
                 TopBar(
-                    title = stringResource(if (mode == ScanMode.PHOTO) R.string.edit_take_photo else R.string.scan_title_date),
+                    title = stringResource(
+                        when (mode) {
+                            ScanMode.PHOTO -> R.string.edit_take_photo
+                            ScanMode.QR -> R.string.join_scan_qr
+                            else -> R.string.scan_title_date
+                        }
+                    ),
                     torch = torch,
                     showTorch = camera?.cameraInfo?.hasFlashUnit() == true,
                     onClose = onClose,
@@ -268,7 +303,13 @@ fun ScanScreen(
 
                 if (granted) {
                     Text(
-                        stringResource(error ?: if (mode == ScanMode.PHOTO) R.string.scan_hint_photo else R.string.scan_hint_date),
+                        stringResource(
+                            error ?: when (mode) {
+                                ScanMode.PHOTO -> R.string.scan_hint_photo
+                                ScanMode.QR -> R.string.scan_hint_qr
+                                else -> R.string.scan_hint_date
+                            }
+                        ),
                         Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(top = 76.dp)
                             .clip(RoundedCornerShape(18.dp)).background(Color.Black.copy(alpha = 0.6f))
                             .padding(horizontal = 14.dp, vertical = 8.dp),
@@ -333,13 +374,14 @@ private fun LightSystemBarIcons() {
 
 /** 取景框四个角 + 识别到的日期位置。 */
 @Composable
-private fun Overlay(live: LiveScan?, showFrame: Boolean) {
+private fun Overlay(live: LiveScan?, showFrame: Boolean, squareFrame: Boolean = false) {
     Canvas(Modifier.fillMaxSize()) {
         if (showFrame) {
-            val w = size.width * 0.84f
-            val h = size.height * 0.2f
+            val side = min(size.width, size.height) * 0.66f
+            val w = if (squareFrame) side else size.width * 0.84f
+            val h = if (squareFrame) side else size.height * 0.2f
             val left = (size.width - w) / 2f
-            val top = size.height * 0.4f - h / 2f
+            val top = size.height * (if (squareFrame) 0.42f else 0.4f) - h / 2f
             val arm = 28.dp.toPx()
             val stroke = Stroke(width = 4.dp.toPx(), cap = StrokeCap.Round)
             val corners = Path().apply {
@@ -495,5 +537,55 @@ private fun PermissionPane(asked: Boolean, onRequest: () -> Unit) {
         )
         Spacer(Modifier.height(20.dp))
         PrimaryButton(stringResource(R.string.scan_permission_button), onRequest, Modifier.width(200.dp))
+    }
+}
+
+private class QrAnalyzer(
+    private val mainExecutor: java.util.concurrent.Executor,
+    private val delivered: AtomicBoolean,
+    private val onQr: (InvitePayload) -> Unit,
+) : ImageAnalysis.Analyzer {
+    private var lastAt = 0L
+
+    override fun analyze(image: ImageProxy) {
+        try {
+            if (delivered.get()) return
+            val now = SystemClock.elapsedRealtime()
+            if (now - lastAt < 180) return
+            lastAt = now
+            val plane = image.planes.firstOrNull() ?: return
+            val yuv = extractLuminance(plane, image.width, image.height)
+            val payload = InviteQr.decodeYuv(yuv, image.width, image.height) ?: return
+            if (delivered.compareAndSet(false, true)) {
+                mainExecutor.execute { onQr(payload) }
+            }
+        } finally {
+            image.close()
+        }
+    }
+
+    private fun extractLuminance(plane: ImageProxy.PlaneProxy, width: Int, height: Int): ByteArray {
+        val buf = plane.buffer.duplicate()
+        buf.rewind()
+        val rowStride = plane.rowStride
+        val pixelStride = plane.pixelStride
+        val out = ByteArray(width * height)
+        if (pixelStride == 1 && rowStride == width) {
+            buf.get(out, 0, out.size)
+            return out
+        }
+        val row = ByteArray(rowStride)
+        for (y in 0 until height) {
+            val len = if (y == height - 1) min(rowStride, buf.remaining()) else rowStride
+            buf.get(row, 0, len)
+            if (pixelStride == 1) {
+                System.arraycopy(row, 0, out, y * width, width)
+            } else {
+                for (x in 0 until width) {
+                    out[y * width + x] = row[x * pixelStride]
+                }
+            }
+        }
+        return out
     }
 }

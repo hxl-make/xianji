@@ -71,6 +71,7 @@ import com.xianji.app.AppLocale
 import com.xianji.app.BuildConfig
 import com.xianji.app.MainActivity
 import com.xianji.app.R
+import com.xianji.app.data.BackupCounts
 import com.xianji.app.data.Category
 import com.xianji.app.data.FamilyPrefs
 import com.xianji.app.data.ItemStatus
@@ -84,6 +85,7 @@ import com.xianji.app.ui.appViewModel
 import com.xianji.app.ui.components.FieldLabel
 import com.xianji.app.ui.components.InfoRow
 import com.xianji.app.ui.components.PrimaryButton
+import com.xianji.app.ui.components.SecondaryButton
 import com.xianji.app.ui.components.SectionTitle
 import com.xianji.app.ui.components.SelectChip
 import com.xianji.app.ui.components.TitleHeader
@@ -99,6 +101,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import java.time.LocalDate
 import java.time.YearMonth
 import java.time.ZoneId
 
@@ -159,6 +162,14 @@ class MeViewModel(private val c: AppContainer) : ViewModel() {
         c.clearLocalData()
         then()
     }
+
+    fun exportBackup(uri: Uri, onDone: (Result<BackupCounts>) -> Unit) = viewModelScope.launch {
+        onDone(c.backup.exportUri(c.context, uri))
+    }
+
+    fun importBackup(uri: Uri, onDone: (Result<BackupCounts>) -> Unit) = viewModelScope.launch {
+        onDone(c.backup.importUri(c.context, uri))
+    }
 }
 
 @Composable
@@ -171,6 +182,8 @@ fun MeScreen(tab: String, onOpenHistory: () -> Unit, onOpenAbout: () -> Unit, on
     var editingDays by remember { mutableStateOf(false) }
     var editingName by remember { mutableStateOf(false) }
     var pickingLanguage by remember { mutableStateOf(false) }
+    var showBackup by remember { mutableStateOf(false) }
+    var backupBusy by remember { mutableStateOf(false) }
     var confirmClear by remember { mutableStateOf(false) }
     val c = Xj.colors
     val s = state.settings
@@ -193,6 +206,34 @@ fun MeScreen(tab: String, onOpenHistory: () -> Unit, onOpenAbout: () -> Unit, on
         }
     }
     val choosePhoto = { pickPhoto.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
+    val exportBackupLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { uri ->
+        if (uri != null) {
+            backupBusy = true
+            vm.exportBackup(uri) { result ->
+                backupBusy = false
+                showBackup = false
+                val msg = result.fold(
+                    onSuccess = { res.getQuantityString(R.plurals.me_backup_exported, it.items, it.items) },
+                    onFailure = { res.getString(R.string.me_backup_export_failed) },
+                )
+                Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+    val importBackupLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            backupBusy = true
+            vm.importBackup(uri) { result ->
+                backupBusy = false
+                showBackup = false
+                val msg = result.fold(
+                    onSuccess = { res.getQuantityString(R.plurals.me_backup_imported, it.items, it.items) },
+                    onFailure = { res.getString(R.string.me_backup_import_failed) },
+                )
+                Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
 
     Column(Modifier.fillMaxSize().background(c.ground)) {
         TitleHeader(stringResource(R.string.tab_me))
@@ -252,6 +293,12 @@ fun MeScreen(tab: String, onOpenHistory: () -> Unit, onOpenAbout: () -> Unit, on
                     value = pluralStringResource(R.plurals.me_item_count, state.handledTotal, state.handledTotal),
                     onClick = onOpenHistory,
                 )
+                InfoRow(
+                    XjIcons.Download,
+                    stringResource(R.string.me_backup),
+                    subtitle = stringResource(R.string.me_backup_text),
+                    onClick = { showBackup = true },
+                )
                 InfoRow(XjIcons.Globe, stringResource(R.string.me_language), value = languageName(s.language), onClick = { pickingLanguage = true })
                 InfoRow(XjIcons.Battery, stringResource(R.string.me_battery), subtitle = stringResource(R.string.me_battery_text), onClick = {
                     context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null)))
@@ -282,6 +329,14 @@ fun MeScreen(tab: String, onOpenHistory: () -> Unit, onOpenAbout: () -> Unit, on
             pickingLanguage = false
             if (language != s.language) vm.setLanguage(language) { context.findActivity()?.let { MainActivity.restart(it, tab) } }
         }
+    }
+    if (showBackup) {
+        BackupDialog(
+            busy = backupBusy,
+            onDismiss = { if (!backupBusy) showBackup = false },
+            onExport = { exportBackupLauncher.launch("xianji-backup-${LocalDate.now()}.zip") },
+            onImport = { importBackupLauncher.launch(arrayOf("application/zip", "application/octet-stream", "*/*")) },
+        )
     }
     if (confirmClear) {
         ClearDataDialog(state.family.family?.name, onDismiss = { confirmClear = false }) {
@@ -425,6 +480,33 @@ private fun NameDialog(current: String, onDismiss: () -> Unit, onSave: (String) 
             }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
+    )
+}
+
+@Composable
+private fun BackupDialog(busy: Boolean, onDismiss: () -> Unit, onExport: () -> Unit, onImport: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.me_backup)) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(stringResource(R.string.me_backup_body), fontSize = 14.sp, color = Xj.colors.textSoft)
+                PrimaryButton(
+                    stringResource(if (busy) R.string.me_backup_busy else R.string.me_backup_export),
+                    onExport,
+                    Modifier.fillMaxWidth(),
+                    enabled = !busy,
+                    icon = XjIcons.Download,
+                )
+                SecondaryButton(
+                    stringResource(R.string.me_backup_import),
+                    onImport,
+                    Modifier.fillMaxWidth(),
+                    enabled = !busy,
+                )
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss, enabled = !busy) { Text(stringResource(R.string.cancel)) } },
     )
 }
 

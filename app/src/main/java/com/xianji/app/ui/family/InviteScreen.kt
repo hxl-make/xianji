@@ -2,9 +2,13 @@ package com.xianji.app.ui.family
 
 import android.app.Activity
 import android.bluetooth.BluetoothAdapter
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
 import android.content.Intent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -21,6 +25,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -28,6 +33,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -42,13 +51,17 @@ import com.xianji.app.AppContainer
 import com.xianji.app.R
 import com.xianji.app.data.Member
 import com.xianji.app.sync.FamilySync
+import com.xianji.app.sync.InviteQr
 import com.xianji.app.ui.appViewModel
 import com.xianji.app.ui.components.BackHeader
 import com.xianji.app.ui.components.IconBadge
+import com.xianji.app.ui.components.PrimaryButton
 import com.xianji.app.ui.components.SecondaryButton
 import com.xianji.app.ui.components.XSwitch
+import com.xianji.app.ui.res
 import com.xianji.app.ui.theme.Xj
 import com.xianji.app.ui.theme.XjIcons
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
@@ -90,8 +103,28 @@ fun InviteScreen(onBack: () -> Unit) {
     val shakeOpen by vm.shakeOpen.collectAsStateWithLifecycle()
     val sync = vm.sync
     val c = Xj.colors
+    val context = LocalContext.current
+    val res = res()
     var bluetoothVisible by remember { mutableStateOf(false) }
     var bluetoothName by remember { mutableStateOf(sync.bluetoothName()) }
+    var copied by remember { mutableStateOf(false) }
+
+    LaunchedEffect(copied) {
+        if (copied) {
+            delay(2_500)
+            copied = false
+        }
+    }
+
+    val addresses = remember(state.port) { sync.localAddresses() }
+    val formattedAddresses = remember(addresses, state.port) {
+        val suffix = if (state.port == FamilySync.DEFAULT_PORT || state.port == 0) "" else ":${state.port}"
+        addresses.map { it + suffix }
+    }
+    val code = state.code.orEmpty()
+    val qrMatrix = remember(code, formattedAddresses, state.familyName) {
+        if (code.length == 6) InviteQr.encodeMatrix(InviteQr.buildUri(code, formattedAddresses, state.familyName)) else null
+    }
 
     val discoverable = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         bluetoothVisible = result.resultCode != Activity.RESULT_CANCELED
@@ -148,8 +181,43 @@ fun InviteScreen(onBack: () -> Unit) {
 
             Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(stringResource(R.string.invite_or_code), fontSize = 13.sp, color = c.textMuted)
-                CodeBoxes(state.code.orEmpty())
+                CodeBoxes(code)
                 Text(stringResource(R.string.invite_code_valid), fontSize = 13.sp, color = c.textMuted)
+            }
+
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                SecondaryButton(
+                    stringResource(if (copied) R.string.invite_copied else R.string.invite_copy_code),
+                    onClick = {
+                        val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                        cm?.setPrimaryClip(ClipData.newPlainText(res.getString(R.string.join_code), code))
+                        copied = true
+                    },
+                    Modifier.weight(1f),
+                    enabled = code.length == 6,
+                    icon = if (copied) XjIcons.Check else XjIcons.Copy,
+                )
+                PrimaryButton(
+                    stringResource(R.string.invite_share),
+                    onClick = {
+                        val sep = res.getString(R.string.name_separator)
+                        val addrLine = if (formattedAddresses.isNotEmpty()) {
+                            res.getString(R.string.invite_share_address, formattedAddresses.joinToString(sep))
+                        } else {
+                            ""
+                        }
+                        val text = res.getString(R.string.invite_share_body, state.familyName, code) + addrLine
+                        val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text)
+                        context.startActivity(Intent.createChooser(send, null))
+                    },
+                    Modifier.weight(1f),
+                    enabled = code.length == 6,
+                    icon = XjIcons.Share,
+                )
+            }
+
+            if (qrMatrix != null) {
+                InviteQrCard(qrMatrix)
             }
 
             if (state.newcomers.isEmpty()) {
@@ -180,14 +248,46 @@ fun InviteScreen(onBack: () -> Unit) {
                 } else if (bluetoothVisible) {
                     Text(stringResource(R.string.invite_bt_on), fontSize = 13.sp, color = c.freshFg)
                 }
-                val addresses = sync.localAddresses()
-                if (addresses.isNotEmpty()) {
-                    val suffix = if (state.port == FamilySync.DEFAULT_PORT || state.port == 0) "" else ":${state.port}"
-                    val list = addresses.joinToString(stringResource(R.string.name_separator)) { it + suffix }
+                if (formattedAddresses.isNotEmpty()) {
+                    val list = formattedAddresses.joinToString(stringResource(R.string.name_separator))
                     Text(stringResource(R.string.invite_manual_address, list), fontSize = 12.sp, color = c.textMuted)
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun InviteQrCard(matrix: Array<BooleanArray>) {
+    val c = Xj.colors
+    val qrDesc = stringResource(R.string.join_qr_title)
+    Column(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(c.ground).padding(14.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Canvas(
+            Modifier.size(176.dp).clip(RoundedCornerShape(12.dp)).background(Color.White).padding(10.dp)
+                .semantics { contentDescription = qrDesc },
+        ) {
+            val rows = matrix.size
+            val cols = matrix.firstOrNull()?.size ?: return@Canvas
+            val cell = size.width / cols
+            val dark = Color(0xFF1C1E21)
+            for (y in 0 until rows) {
+                val row = matrix[y]
+                for (x in 0 until cols) {
+                    if (row[x]) {
+                        drawRect(
+                            color = dark,
+                            topLeft = Offset(x * cell, y * cell),
+                            size = Size(cell + 0.5f, cell + 0.5f),
+                        )
+                    }
+                }
+            }
+        }
+        Text(stringResource(R.string.invite_qr_hint), fontSize = 13.sp, color = c.textMuted, textAlign = TextAlign.Center)
     }
 }
 

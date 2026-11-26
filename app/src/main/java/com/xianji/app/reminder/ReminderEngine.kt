@@ -38,7 +38,7 @@ class ReminderEngine(
             val left = item.daysLeft(today)
             val stage = reminderStage(left, item.remindDays, s.dayOfReminder)
             if (stage > item.notifiedStage) {
-                Due(DueItem(item.displayName, item.location.name, item.effectiveExpiry().toEpochDay(), left), item.id, stage)
+                Due(DueItem(item.displayName, item.location.name, item.effectiveExpiry().toEpochDay(), left, item.uid), item.id, stage)
             } else {
                 null
             }

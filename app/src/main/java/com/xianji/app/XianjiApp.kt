@@ -10,6 +10,8 @@ import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.ProcessLifecycleOwner
 import androidx.room.Room
 import com.xianji.app.data.AppDatabase
+import com.xianji.app.data.BackupManager
+import com.xianji.app.data.Category
 import com.xianji.app.data.ChatRepository
 import com.xianji.app.data.FamilyRepository
 import com.xianji.app.data.ItemRepository
@@ -29,6 +31,7 @@ import com.xianji.app.reminder.ReminderScheduler
 import com.xianji.app.report.MonthlyReportScheduler
 import com.xianji.app.sync.FamilyManager
 import com.xianji.app.sync.FamilySync
+import com.xianji.app.sync.InvitePayload
 import com.xianji.app.sync.RoomSyncStore
 import com.xianji.app.sync.SyncPeer
 import kotlinx.coroutines.CoroutineScope
@@ -97,11 +100,26 @@ class AppContainer(val context: Context) {
     val photos = PhotoStore(context)
     val chat = ChatRepository(db.chatDao(), family)
     val likes = LikeRepository(db.likeDao(), family, syncClock)
+    private val syncStore = RoomSyncStore(db, photos, family, syncClock)
     val familyManager = FamilyManager(context, db, family, photos, syncClock)
     val sync = FamilySync(
         context, family, members,
-        SyncPeer(RoomSyncStore(db, photos, family, syncClock), familyManager),
+        SyncPeer(syncStore, familyManager),
         merge(items.localChanges, chat.localChanges, familyManager.localChanges, likes.localChanges),
+    )
+    val backup = BackupManager(
+        store = syncStore,
+        getSettings = { settings.current() },
+        restoreSettings = { s ->
+            val days = s.remindDays.mapNotNull { (k, v) -> runCatching { Category.valueOf(k) to v }.getOrNull() }.toMap()
+            settings.restoreBackup(s.hour, s.minute, s.dayOfReminder, days)
+            val current = settings.current()
+            ReminderScheduler.schedule(context, current.hour, current.minute, replace = true)
+        },
+        onImported = {
+            runCatching { MedicineAlarm.refresh(context) }
+            sync.syncNow()
+        },
     )
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
@@ -124,4 +142,7 @@ class AppContainer(val context: Context) {
 
     /** 「我的」页选的照片 → 裁剪头像页的一次性交接。 */
     var pendingAvatar: Bitmap? = null
+
+    /** 扫二维码页 → 加入家庭页的一次性交接。 */
+    var pendingQrInvite: InvitePayload? = null
 }

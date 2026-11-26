@@ -72,6 +72,7 @@ private object Routes {
 }
 
 private const val RETAKE_TOKEN = "retake_token"
+private const val QR_TOKEN = "qr_token"
 
 private val TABS = listOf(
     Tab(Routes.HOME, R.string.tab_home, XjIcons.Home),
@@ -132,7 +133,11 @@ fun AppNav(startTab: String? = null) {
                 )
             }
             composable(Routes.ALERTS) {
-                AlertsScreen(onOpenSettings = { openTab(Routes.ME) }, onOpenHome = { openTab(Routes.HOME) })
+                AlertsScreen(
+                    onOpenSettings = { openTab(Routes.ME) },
+                    onOpenHome = { openTab(Routes.HOME) },
+                    onOpenItem = { nav.navigate(Routes.detail(it)) },
+                )
             }
             composable(Routes.FAMILY) {
                 FamilyScreen(
@@ -143,7 +148,16 @@ fun AppNav(startTab: String? = null) {
             }
             composable(Routes.CHAT) { ChatScreen(onBack = { nav.popBackStack() }) }
             composable(Routes.INVITE) { InviteScreen(onBack = { nav.popBackStack() }) }
-            composable(Routes.JOIN) { JoinScreen(onBack = { nav.popBackStack() }, onDone = { nav.popBackStack() }) }
+            composable(Routes.JOIN) { e ->
+                val qrToken by e.savedStateHandle.getStateFlow<Long?>(QR_TOKEN, null).collectAsStateWithLifecycle()
+                JoinScreen(
+                    qrToken = qrToken,
+                    onQrConsumed = { e.savedStateHandle[QR_TOKEN] = null },
+                    onScanQr = { nav.navigate(Routes.scan(ScanMode.QR)) },
+                    onBack = { nav.popBackStack() },
+                    onDone = { nav.popBackStack() },
+                )
+            }
             composable(Routes.ME) {
                 MeScreen(
                     tab = Routes.ME,
@@ -161,6 +175,7 @@ fun AppNav(startTab: String? = null) {
                 val mode = when (e.arguments?.getString("mode")) {
                     "photo" -> ScanMode.PHOTO
                     "rescan" -> ScanMode.RESCAN
+                    "qr" -> ScanMode.QR
                     else -> ScanMode.DATE
                 }
                 ScanScreen(
@@ -179,6 +194,11 @@ fun AppNav(startTab: String? = null) {
                     onManual = {
                         container.pendingScan = null
                         nav.navigate(Routes.edit()) { popUpTo(Routes.SCAN) { inclusive = true } }
+                    },
+                    onQrResult = { payload ->
+                        container.pendingQrInvite = payload
+                        nav.previousBackStackEntry?.savedStateHandle?.set(QR_TOKEN, System.nanoTime())
+                        nav.popBackStack()
                     },
                 )
             }

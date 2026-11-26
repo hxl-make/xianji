@@ -16,8 +16,8 @@ android {
         applicationId = "com.xianji.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 4
-        versionName = "1.3.0"
+        versionCode = 5
+        versionName = "1.4.0"
         // 「意见反馈」的收件邮箱；隐私政策「联系我们」里也写了这个地址，改的话两份 strings.xml 一起改
         buildConfigField("String", "FEEDBACK_EMAIL", "\"2621393277@proton.me\"")
     }
@@ -113,6 +113,7 @@ dependencies {
     implementation(libs.androidx.camera.lifecycle)
     implementation(libs.androidx.camera.view)
     implementation(libs.mlkit.text.chinese)
+    implementation(libs.zxing.core)
     implementation(libs.coil.compose)
 
     testImplementation(libs.junit)
