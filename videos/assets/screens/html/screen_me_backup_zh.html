@@ -1,0 +1,118 @@
+<!doctype html><html><head><meta charset="utf-8"><style>
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body {
+  width: 360px; height: 800px; overflow: hidden;
+  font-family: "Microsoft YaHei UI", "Microsoft YaHei", sans-serif;
+  background: #F0F2F5; color: #1C1E21;
+  display: flex; flex-direction: column;
+  -webkit-font-smoothing: antialiased;
+}
+.status-bar {
+  height: 32px; padding: 6px 18px 0;
+  display: flex; align-items: center; justify-content: space-between;
+  font-size: 12px; font-weight: 600; color: #1C1E21; background: #FFFFFF;
+}
+.status-icons { display: flex; gap: 5px; align-items: center; }
+.top-bar {
+  height: 48px; padding: 0 16px; background: #FFFFFF;
+  display: flex; align-items: center; justify-content: space-between;
+  border-bottom: 1px solid #E4E6EB;
+}
+.top-title { font-size: 19px; font-weight: 700; color: #1C1E21; }
+.top-title-lg { font-size: 23px; font-weight: 800; color: #1C1E21; }
+.content { flex: 1; padding: 12px; display: flex; flex-direction: column; gap: 10px; overflow: hidden; }
+.card {
+  background: #FFFFFF; border-radius: 16px; padding: 14px;
+}
+.label { font-size: 14px; font-weight: 700; color: #1C1E21; margin-bottom: 8px; }
+.sub { font-size: 12px; color: #65676B; line-height: 1.45; }
+.chips { display: flex; flex-wrap: wrap; gap: 7px; }
+.chip {
+  padding: 6px 13px; border-radius: 18px; background: #F0F2F5;
+  color: #1C1E21; font-size: 13px; font-weight: 600;
+}
+.chip.active { background: #E7F0FF; color: #0866FF; }
+.btn-primary {
+  background: #0866FF; color: #FFFFFF; border-radius: 12px;
+  padding: 11px 14px; text-align: center; font-size: 14px; font-weight: 700;
+}
+.btn-secondary {
+  background: #E4E6EB; color: #1C1E21; border-radius: 12px;
+  padding: 11px 14px; text-align: center; font-size: 14px; font-weight: 700;
+}
+.bottom-nav {
+  height: 62px; background: #FFFFFF; border-top: 1px solid #E4E6EB;
+  display: flex; align-items: center; justify-content: space-around; padding: 0 6px 6px;
+}
+.nav-item { display: flex; flex-direction: column; align-items: center; gap: 2px; font-size: 10px; color: #65676B; font-weight: 600; }
+.nav-item.active { color: #0866FF; }
+.nav-cam {
+  width: 46px; height: 46px; border-radius: 23px; background: #0866FF;
+  display: flex; align-items: center; justify-content: center; color: #FFF;
+}
+.gesture-pill {
+  position: absolute; bottom: 5px; left: 115px; width: 130px; height: 4px;
+  border-radius: 2px; background: #65676B; opacity: 0.6;
+}
+
+    .stat-box { flex:1;background:#F0F2F5;border-radius:12px;padding:10px;text-align:center; }
+    .overlay {
+      position:absolute; inset:0; background:rgba(0,0,0,0.45);
+      display:flex; align-items:center; justify-content:center; padding:22px;
+    }
+    .modal {
+      background:#FFFFFF; border-radius:22px; padding:20px; width:100%;
+      box-shadow:0 16px 40px rgba(0,0,0,0.22);
+    }
+    </style></head><body style="position:relative;">
+    
+<div class="status-bar">
+  <span>09:30</span>
+  <div class="status-icons">
+    <svg width="14" height="14" viewBox="0 0 24 24" fill="#1C1E21"><path d="M12 3C7.5 3 3.4 4.8.4 7.7L12 21.5 23.6 7.7C20.6 4.8 16.5 3 12 3z"/></svg>
+    <svg width="13" height="13" viewBox="0 0 24 24" fill="#1C1E21"><path d="M2 22h20V2z"/></svg>
+    <svg width="13" height="13" viewBox="0 0 24 24" fill="#1C1E21"><rect x="6" y="4" width="12" height="18" rx="2"/><rect x="9" y="2" width="6" height="2"/></svg>
+  </div>
+</div>
+
+    <div class="top-bar"><span class="top-title-lg">我的</span></div>
+    <div class="content">
+      <div class="card" style="display:flex;align-items:center;gap:12px;">
+        <div style="width:48px;height:48px;border-radius:24px;background:#0866FF;color:#FFF;display:flex;align-items:center;justify-content:center;font-size:18px;font-weight:800;">爸</div>
+        <div>
+          <div style="font-size:16px;font-weight:800;">爸爸</div>
+          <div class="sub">「我们家」的成员 · 和家人自动同步</div>
+        </div>
+      </div>
+      <div class="card">
+        <div class="label">11月小结 · 吃掉和浪费的钱</div>
+        <div style="display:flex;gap:8px;">
+          <div class="stat-box"><div style="font-size:20px;font-weight:800;color:#31A24C;">18</div><div class="sub">按时用完 · ¥326</div></div>
+          <div class="stat-box"><div style="font-size:20px;font-weight:800;color:#E41E3F;">0</div><div class="sub">浪费 · ¥0</div></div>
+          <div class="stat-box"><div style="font-size:20px;font-weight:800;color:#0866FF;">24</div><div class="sub">正在保存</div></div>
+        </div>
+      </div>
+      <div class="card">
+        <div class="label">物品与设置</div>
+        <div style="padding:8px 0;border-bottom:1px solid #F0F2F5;font-size:14px;font-weight:600;">📦 备份与恢复</div>
+        <div style="padding:8px 0;border-bottom:1px solid #F0F2F5;font-size:14px;font-weight:600;display:flex;justify-content:space-between;"><span>🌐 语言</span><span class="sub">中文 / English</span></div>
+        <div style="padding:8px 0;font-size:14px;font-weight:600;">📊 家庭月报</div>
+      </div>
+    </div>
+    <div class="bottom-nav"><div class="nav-item"><svg width="21" height="21" viewBox="0 0 24 24"><path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg><span>首页</span></div><div class="nav-item"><svg width="21" height="21" viewBox="0 0 24 24"><path d="M6 8a6 6 0 1 1 12 0c0 7 3 9 3 9H3s3-2 3-9M10.3 21a1.94 1.94 0 0 0 3.4 0" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg><span>提醒</span></div><div class="nav-cam"><svg width="22" height="22" viewBox="0 0 24 24"><path d="M3 8a2 2 0 0 1 2-2h2l2-3h6l2 3h2a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" fill="none" stroke="#FFF" stroke-width="2"/><circle cx="12" cy="13" r="3.5" fill="none" stroke="#FFF" stroke-width="2"/></svg></div><div class="nav-item"><svg width="21" height="21" viewBox="0 0 24 24"><circle cx="9" cy="7" r="4" fill="none" stroke="currentColor" stroke-width="2"/><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg><span>家庭</span></div><div class="nav-item active"><svg width="21" height="21" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4" fill="none" stroke="currentColor" stroke-width="2"/><path d="M4 21a8 8 0 0 1 16 0" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg><span>我的</span></div></div><div class="gesture-pill"></div>
+
+    <div class="overlay">
+      <div class="modal">
+        <div style="font-size:19px;font-weight:800;margin-bottom:10px;">备份与恢复</div>
+        <div style="font-size:13px;color:#4B4F56;line-height:1.58;margin-bottom:10px;">
+          导出会把物品、照片、已处理记录、家庭群消息和提醒设置打包成一个 <b>.zip</b> 文件。恢复时会和手机上已有的数据合并，不会覆盖更新的改动。
+        </div>
+        <div style="font-size:12px;color:#65676B;line-height:1.5;margin-bottom:16px;">
+          家庭密钥不包含在备份里，换手机后请让家人重新扫码或摇一摇邀请你。
+        </div>
+        <div class="btn-primary" style="margin-bottom:9px;">⬇ 导出备份文件</div>
+        <div class="btn-secondary">从备份文件恢复</div>
+        <div style="text-align:right;margin-top:12px;color:#0866FF;font-size:13px;font-weight:700;">取消</div>
+      </div>
+    </div>
+    </body></html>

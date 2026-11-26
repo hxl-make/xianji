@@ -1,0 +1,352 @@
+{
+  "total_duration": 69.161,
+  "lines": [
+    {
+      "id": "01_hook",
+      "sector": 1,
+      "tts": "冰箱里的酸奶、药箱里的药，又过期了？",
+      "sub_parts": [
+        [
+          "冰箱里的酸奶、药箱里的药，",
+          "white"
+        ],
+        [
+          "又过期了？",
+          "red"
+        ]
+      ],
+      "lead_pad": 0.35,
+      "tail_pad": 0.45,
+      "voice_dur": 3.197,
+      "seg_start": 0.0,
+      "voice_start": 0.35,
+      "voice_end": 3.547,
+      "seg_end": 3.997,
+      "audio_file": "assets/voiceover/01_hook.mp3"
+    },
+    {
+      "id": "02_brand",
+      "sector": 2,
+      "tts": "鲜记：拍一下保质期，快过期时提醒你，全家一起不浪费。",
+      "sub_parts": [
+        [
+          "鲜记",
+          "cyan"
+        ],
+        [
+          "：拍一下保质期，快过期时提醒你，全家一起不浪费",
+          "white"
+        ]
+      ],
+      "lead_pad": 0.3,
+      "tail_pad": 0.45,
+      "voice_dur": 4.945,
+      "seg_start": 3.997,
+      "voice_start": 4.297,
+      "voice_end": 9.242,
+      "seg_end": 9.692,
+      "audio_file": "assets/voiceover/02_brand.mp3"
+    },
+    {
+      "id": "03_scan_a",
+      "sector": 3,
+      "tts": "对着包装拍一张，本机离线识别，重拍换图自动择优；",
+      "sub_parts": [
+        [
+          "对着包装拍一张，",
+          "white"
+        ],
+        [
+          "本机离线识别",
+          "cyan"
+        ],
+        [
+          "，重拍换图自动择优",
+          "white"
+        ]
+      ],
+      "lead_pad": 0.3,
+      "tail_pad": 0.25,
+      "voice_dur": 4.494,
+      "seg_start": 9.692,
+      "voice_start": 9.992,
+      "voice_end": 14.486,
+      "seg_end": 14.736,
+      "audio_file": "assets/voiceover/03_scan_a.mp3"
+    },
+    {
+      "id": "04_scan_b",
+      "sector": 3,
+      "tts": "生产日期加保质期，自动算出到期日，开封后还能另算。",
+      "sub_parts": [
+        [
+          "生产日期 + 保质期，",
+          "white"
+        ],
+        [
+          "自动算出到期日",
+          "cyan"
+        ],
+        [
+          "，开封后还能另算",
+          "white"
+        ]
+      ],
+      "lead_pad": 0.15,
+      "tail_pad": 0.45,
+      "voice_dur": 4.918,
+      "seg_start": 14.736,
+      "voice_start": 14.886,
+      "voice_end": 19.804,
+      "seg_end": 20.254,
+      "audio_file": "assets/voiceover/04_scan_b.mp3"
+    },
+    {
+      "id": "05_rem_a",
+      "sector": 4,
+      "tts": "首页按紧急程度排好，还剩几天一眼看清；",
+      "sub_parts": [
+        [
+          "首页按紧急程度排好，",
+          "white"
+        ],
+        [
+          "还剩几天一眼看清",
+          "cyan"
+        ]
+      ],
+      "lead_pad": 0.3,
+      "tail_pad": 0.25,
+      "voice_dur": 3.558,
+      "seg_start": 20.254,
+      "voice_start": 20.554,
+      "voice_end": 24.112,
+      "seg_end": 24.362,
+      "audio_file": "assets/voiceover/05_rem_a.mp3"
+    },
+    {
+      "id": "06_rem_b",
+      "sector": 4,
+      "tts": "每天合并一条通知不刷屏，在提醒页就能直接点吃完了或扔掉了。",
+      "sub_parts": [
+        [
+          "每天一条提醒不刷屏，提醒页直接点",
+          "white"
+        ],
+        [
+          "「吃完了 / 扔掉了」",
+          "cyan"
+        ]
+      ],
+      "lead_pad": 0.15,
+      "tail_pad": 0.45,
+      "voice_dur": 5.51,
+      "seg_start": 24.362,
+      "voice_start": 24.512,
+      "voice_end": 30.022,
+      "seg_end": 30.472,
+      "audio_file": "assets/voiceover/06_rem_b.mp3"
+    },
+    {
+      "id": "07_med",
+      "sector": 5,
+      "tts": "家里的药品还能设每日吃药提醒，到点精确闹钟，只提醒吃药的那个人。",
+      "sub_parts": [
+        [
+          "药品支持",
+          "white"
+        ],
+        [
+          "每日吃药精确闹钟",
+          "cyan"
+        ],
+        [
+          "，只提醒吃药的那个人",
+          "white"
+        ]
+      ],
+      "lead_pad": 0.3,
+      "tail_pad": 0.45,
+      "voice_dur": 5.753,
+      "seg_start": 30.472,
+      "voice_start": 30.772,
+      "voice_end": 36.525,
+      "seg_end": 36.975,
+      "audio_file": "assets/voiceover/07_med.mp3"
+    },
+    {
+      "id": "08_fam_a",
+      "sector": 6,
+      "tts": "扫一扫二维码或摇一摇，家人就能加入；",
+      "sub_parts": [
+        [
+          "扫一扫二维码",
+          "cyan"
+        ],
+        [
+          " 或 ",
+          "white"
+        ],
+        [
+          "摇一摇",
+          "cyan"
+        ],
+        [
+          "，家人就能加入",
+          "white"
+        ]
+      ],
+      "lead_pad": 0.3,
+      "tail_pad": 0.25,
+      "voice_dur": 3.27,
+      "seg_start": 36.975,
+      "voice_start": 37.275,
+      "voice_end": 40.545,
+      "seg_end": 40.795,
+      "audio_file": "assets/voiceover/08_fam_a.mp3"
+    },
+    {
+      "id": "09_fam_b",
+      "sector": 6,
+      "tts": "同一个 Wi-Fi 或蓝牙加密自动同步，不需要服务器，家庭动态一目了然。",
+      "sub_parts": [
+        [
+          "同一 Wi-Fi / 蓝牙",
+          "white"
+        ],
+        [
+          "加密自动同步",
+          "cyan"
+        ],
+        [
+          "，不用服务器，家庭动态一目了然",
+          "white"
+        ]
+      ],
+      "lead_pad": 0.15,
+      "tail_pad": 0.45,
+      "voice_dur": 5.727,
+      "seg_start": 40.795,
+      "voice_start": 40.945,
+      "voice_end": 46.672,
+      "seg_end": 47.122,
+      "audio_file": "assets/voiceover/09_fam_b.mp3"
+    },
+    {
+      "id": "10_chat_a",
+      "sector": 7,
+      "tts": "家庭群里艾特一下，谁买了什么都知道，按时吃完还能互相点赞；",
+      "sub_parts": [
+        [
+          "家庭群 ",
+          "white"
+        ],
+        [
+          "@ 一下",
+          "cyan"
+        ],
+        [
+          " 谁买了什么都知道，按时吃完还能",
+          "white"
+        ],
+        [
+          "互相点赞",
+          "cyan"
+        ]
+      ],
+      "lead_pad": 0.3,
+      "tail_pad": 0.25,
+      "voice_dur": 5.343,
+      "seg_start": 47.122,
+      "voice_start": 47.422,
+      "voice_end": 52.765,
+      "seg_end": 53.015,
+      "audio_file": "assets/voiceover/10_chat_a.mp3"
+    },
+    {
+      "id": "11_chat_b",
+      "sector": 7,
+      "tts": "每月自动生成开销统计与营养月报，吃掉多少、省下多少清清楚楚。",
+      "sub_parts": [
+        [
+          "每月自动生成",
+          "white"
+        ],
+        [
+          "开销统计与家庭营养月报",
+          "cyan"
+        ],
+        [
+          "，吃掉多少清清楚楚",
+          "white"
+        ]
+      ],
+      "lead_pad": 0.15,
+      "tail_pad": 0.45,
+      "voice_dur": 6.103,
+      "seg_start": 53.015,
+      "voice_start": 53.165,
+      "voice_end": 59.268,
+      "seg_end": 59.718,
+      "audio_file": "assets/voiceover/11_chat_b.mp3"
+    },
+    {
+      "id": "12_backup",
+      "sector": 8,
+      "tts": "支持中英文切换与本地一键备份恢复，换手机也不丢数据。",
+      "sub_parts": [
+        [
+          "支持",
+          "white"
+        ],
+        [
+          "中英文切换",
+          "cyan"
+        ],
+        [
+          "与",
+          "white"
+        ],
+        [
+          "本地一键备份恢复",
+          "cyan"
+        ],
+        [
+          "，换手机也不丢数据",
+          "white"
+        ]
+      ],
+      "lead_pad": 0.3,
+      "tail_pad": 0.45,
+      "voice_dur": 5.208,
+      "seg_start": 59.718,
+      "voice_start": 60.018,
+      "voice_end": 65.226,
+      "seg_end": 65.676,
+      "audio_file": "assets/voiceover/12_backup.mp3"
+    },
+    {
+      "id": "13_outro",
+      "sector": 9,
+      "tts": "鲜记，全家一起不浪费。",
+      "sub_parts": [
+        [
+          "鲜记",
+          "cyan"
+        ],
+        [
+          "，全家一起不浪费",
+          "white"
+        ]
+      ],
+      "lead_pad": 0.35,
+      "tail_pad": 1.15,
+      "voice_dur": 1.985,
+      "seg_start": 65.676,
+      "voice_start": 66.026,
+      "voice_end": 68.011,
+      "seg_end": 69.161,
+      "audio_file": "assets/voiceover/13_outro.mp3"
+    }
+  ]
+}

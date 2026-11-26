@@ -12,5 +12,5 @@
 # 安装包放在 GitHub Releases，不进仓库
 /dist/
 *.apk
-# 演示视频体积大，单独分发
-/videos/
+__pycache__/
+*.pyc

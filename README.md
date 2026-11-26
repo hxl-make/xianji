@@ -26,6 +26,7 @@
 
 - [产品方案](docs/产品方案.md)
 - [开发说明](docs/开发说明.md)：编译方法、代码结构、已知限制
+- [视频素材库](videos/README.md)：[v1.4.0 宣传视频](videos/promo/xianji-promo-1.4.0.mp4)、分功能实机录屏、源素材与[视频风格说明](videos/STYLE_GUIDE.md)
 
 ## 技术栈
 

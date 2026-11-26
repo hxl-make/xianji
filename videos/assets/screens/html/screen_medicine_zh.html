@@ -1,0 +1,131 @@
+<!doctype html><html><head><meta charset="utf-8"><style>
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body {
+  width: 360px; height: 800px; overflow: hidden;
+  font-family: "Microsoft YaHei UI", "Microsoft YaHei", sans-serif;
+  background: #F0F2F5; color: #1C1E21;
+  display: flex; flex-direction: column;
+  -webkit-font-smoothing: antialiased;
+}
+.status-bar {
+  height: 32px; padding: 6px 18px 0;
+  display: flex; align-items: center; justify-content: space-between;
+  font-size: 12px; font-weight: 600; color: #1C1E21; background: #FFFFFF;
+}
+.status-icons { display: flex; gap: 5px; align-items: center; }
+.top-bar {
+  height: 48px; padding: 0 16px; background: #FFFFFF;
+  display: flex; align-items: center; justify-content: space-between;
+  border-bottom: 1px solid #E4E6EB;
+}
+.top-title { font-size: 19px; font-weight: 700; color: #1C1E21; }
+.top-title-lg { font-size: 23px; font-weight: 800; color: #1C1E21; }
+.content { flex: 1; padding: 12px; display: flex; flex-direction: column; gap: 10px; overflow: hidden; }
+.card {
+  background: #FFFFFF; border-radius: 16px; padding: 14px;
+}
+.label { font-size: 14px; font-weight: 700; color: #1C1E21; margin-bottom: 8px; }
+.sub { font-size: 12px; color: #65676B; line-height: 1.45; }
+.chips { display: flex; flex-wrap: wrap; gap: 7px; }
+.chip {
+  padding: 6px 13px; border-radius: 18px; background: #F0F2F5;
+  color: #1C1E21; font-size: 13px; font-weight: 600;
+}
+.chip.active { background: #E7F0FF; color: #0866FF; }
+.btn-primary {
+  background: #0866FF; color: #FFFFFF; border-radius: 12px;
+  padding: 11px 14px; text-align: center; font-size: 14px; font-weight: 700;
+}
+.btn-secondary {
+  background: #E4E6EB; color: #1C1E21; border-radius: 12px;
+  padding: 11px 14px; text-align: center; font-size: 14px; font-weight: 700;
+}
+.bottom-nav {
+  height: 62px; background: #FFFFFF; border-top: 1px solid #E4E6EB;
+  display: flex; align-items: center; justify-content: space-around; padding: 0 6px 6px;
+}
+.nav-item { display: flex; flex-direction: column; align-items: center; gap: 2px; font-size: 10px; color: #65676B; font-weight: 600; }
+.nav-item.active { color: #0866FF; }
+.nav-cam {
+  width: 46px; height: 46px; border-radius: 23px; background: #0866FF;
+  display: flex; align-items: center; justify-content: center; color: #FFF;
+}
+.gesture-pill {
+  position: absolute; bottom: 5px; left: 115px; width: 130px; height: 4px;
+  border-radius: 2px; background: #65676B; opacity: 0.6;
+}
+
+    .row-between { display:flex; align-items:center; justify-content:space-between; }
+    .toggle-on { width:44px; height:25px; border-radius:13px; background:#0866FF; position:relative; }
+    .toggle-on::after { content:''; position:absolute; right:3px; top:3px; width:19px; height:19px; border-radius:50%; background:#FFF; }
+    .input-box { background:#F0F2F5; border-radius:10px; padding:9px 12px; font-size:14px; font-weight:600; color:#1C1E21; }
+    </style></head><body>
+    
+<div class="status-bar">
+  <span>09:30</span>
+  <div class="status-icons">
+    <svg width="14" height="14" viewBox="0 0 24 24" fill="#1C1E21"><path d="M12 3C7.5 3 3.4 4.8.4 7.7L12 21.5 23.6 7.7C20.6 4.8 16.5 3 12 3z"/></svg>
+    <svg width="13" height="13" viewBox="0 0 24 24" fill="#1C1E21"><path d="M2 22h20V2z"/></svg>
+    <svg width="13" height="13" viewBox="0 0 24 24" fill="#1C1E21"><rect x="6" y="4" width="12" height="18" rx="2"/><rect x="9" y="2" width="6" height="2"/></svg>
+  </div>
+</div>
+
+    <div class="top-bar">
+      <div style="display:flex;align-items:center;gap:10px;">
+        <svg width="20" height="20" viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6" fill="none" stroke="#1C1E21" stroke-width="2.2" stroke-linecap="round"/></svg>
+        <span class="top-title">编辑物品</span>
+      </div>
+    </div>
+    <div class="content">
+      <div class="card" style="display:flex;gap:12px;align-items:center;">
+        <div style="width:54px;height:54px;border-radius:12px;background:#E7F0FF;display:flex;align-items:center;justify-content:center;color:#0866FF;font-weight:800;font-size:22px;">💊</div>
+        <div style="flex:1;">
+          <div style="font-size:16px;font-weight:700;">布洛芬缓释胶囊</div>
+          <div class="sub" style="margin-top:3px;">药品 · 药箱 · 2028年2月到期</div>
+        </div>
+        <span style="background:#E6F6EC;color:#23863A;padding:4px 9px;border-radius:12px;font-size:11px;font-weight:700;">还剩 460 天</span>
+      </div>
+
+      <div class="card">
+        <div class="row-between" style="margin-bottom:10px;">
+          <div>
+            <div style="font-size:15px;font-weight:700;">吃药提醒</div>
+            <div class="sub">每天到点精确闹钟提醒吃药</div>
+          </div>
+          <div class="toggle-on"></div>
+        </div>
+        <div class="label" style="font-size:13px;margin-top:6px;">每天吃几次</div>
+        <div class="chips" style="margin-bottom:10px;">
+          <span class="chip">1 次</span><span class="chip active">2 次</span><span class="chip">3 次</span><span class="chip">4 次</span>
+        </div>
+        <div class="label" style="font-size:13px;">几点吃（点一下可以改）</div>
+        <div class="chips" style="margin-bottom:10px;">
+          <span class="chip active">⏰ 08:00</span><span class="chip active">⏰ 20:00</span>
+        </div>
+        <div class="label" style="font-size:13px;">每次吃多少</div>
+        <div style="display:flex;align-items:center;gap:8px;margin-bottom:8px;">
+          <div class="input-box" style="width:76px;">1</div>
+          <span style="font-size:14px;font-weight:600;">粒</span>
+          <span class="chip">片</span><span class="chip active">粒</span><span class="chip">袋</span><span class="chip">毫升</span>
+        </div>
+        <div class="label" style="font-size:13px;margin-top:10px;">谁吃这个药</div>
+        <div class="chips">
+          <span class="chip">爸爸（我）</span><span class="chip">妈妈</span><span class="chip active">爷爷</span>
+        </div>
+        <div class="sub" style="margin-top:6px;color:#0866FF;">✓ 只有「爷爷」的手机会到点响闹钟</div>
+      </div>
+
+      <div class="card">
+        <div class="row-between">
+          <div>
+            <div style="font-size:14px;font-weight:700;">价格与统计</div>
+            <div class="sub">「我的」页统计全家吃完和浪费金额</div>
+          </div>
+          <div class="input-box">¥ 24.50</div>
+        </div>
+      </div>
+
+      <div class="btn-primary" style="margin-top:auto;padding:13px;font-size:15px;">保存</div>
+    </div>
+    <div class="gesture-pill"></div>
+    </body></html>
