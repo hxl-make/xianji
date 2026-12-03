@@ -22,7 +22,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.res.colorResource
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -82,13 +81,14 @@ fun AboutScreen(onBack: () -> Unit, onOpenPrivacy: () -> Unit) {
     }
 }
 
-/** 和桌面图标一样：蓝底上的前景图。前景按自适应图标的规格画，可见部分是 108dp 里中间的 72dp。 */
+/** 和桌面图标一样：鲜绿渐变底 + 前景图。两层都按自适应图标的规格画，可见部分是 108dp 里中间的 72dp。 */
 @Composable
 private fun AppIcon() {
     Box(
-        Modifier.size(88.dp).clip(RoundedCornerShape(22.dp)).background(colorResource(R.color.brand_blue)),
+        Modifier.size(88.dp).clip(RoundedCornerShape(22.dp)),
         contentAlignment = Alignment.Center,
     ) {
+        Image(painterResource(R.drawable.ic_launcher_background), null, Modifier.requiredSize(132.dp))
         Image(painterResource(R.drawable.ic_launcher_foreground), null, Modifier.requiredSize(132.dp))
     }
 }

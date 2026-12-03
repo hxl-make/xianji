@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 鲜记 Android 13+ 主题图标（单色）：果身改为描边环，指针对勾保持可见 -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <group
+        android:pivotX="54"
+        android:pivotY="52"
+        android:scaleX="0.84"
+        android:scaleY="0.84"
+        android:translateY="2">
+        <path
+            android:pathData="M54,37 C54,32 55.5,28.5 58,26"
+            android:strokeColor="#FFFFFF"
+            android:strokeWidth="3.6"
+            android:strokeLineCap="round" />
+        <path
+            android:fillColor="#FFFFFF"
+            android:pathData="M57,31 C58.5,23.5 65,19.5 73.5,20.5 C72.5,29 66.5,33 59,33 Z" />
+        <path
+            android:pathData="M32.5,60 A21.5,21.5 0 1 0 75.5,60 A21.5,21.5 0 1 0 32.5,60 Z"
+            android:strokeColor="#FFFFFF"
+            android:strokeWidth="5" />
+        <path
+            android:pathData="M44.5,58 L52,65.5 L65,50"
+            android:strokeColor="#FFFFFF"
+            android:strokeWidth="5.6"
+            android:strokeLineCap="round"
+            android:strokeLineJoin="round" />
+    </group>
+</vector>
