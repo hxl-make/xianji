@@ -1,33 +1,17 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- 鲜记 Android 13+ 主题图标（单色）：果身改为描边环，指针对勾保持可见 -->
+<!-- 鲜记 2E Android 13+ 单色主题图标：鲜度倒计时环 + 带露珠叶片 -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp"
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <group
-        android:pivotX="54"
-        android:pivotY="52"
-        android:scaleX="0.84"
-        android:scaleY="0.84"
-        android:translateY="2">
-        <path
-            android:pathData="M54,37 C54,32 55.5,28.5 58,26"
-            android:strokeColor="#FFFFFF"
-            android:strokeWidth="3.6"
-            android:strokeLineCap="round" />
-        <path
-            android:fillColor="#FFFFFF"
-            android:pathData="M57,31 C58.5,23.5 65,19.5 73.5,20.5 C72.5,29 66.5,33 59,33 Z" />
-        <path
-            android:pathData="M32.5,60 A21.5,21.5 0 1 0 75.5,60 A21.5,21.5 0 1 0 32.5,60 Z"
-            android:strokeColor="#FFFFFF"
-            android:strokeWidth="5" />
-        <path
-            android:pathData="M44.5,58 L52,65.5 L65,50"
-            android:strokeColor="#FFFFFF"
-            android:strokeWidth="5.6"
-            android:strokeLineCap="round"
-            android:strokeLineJoin="round" />
-    </group>
+    <path
+        android:pathData="M54.0,30.0 A24,24 0 1,0 74.2,41.2"
+        android:strokeColor="#FFFFFF"
+        android:strokeLineCap="round"
+        android:strokeWidth="5.6" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:fillType="evenOdd"
+        android:pathData="M66.2,43.0 C55.5,42.5 46.8,47.0 44.4,55.2 C43.2,59.3 43.9,62.8 45.2,65.2 L42.5,67.9 C41.7,68.7 41.7,70.0 42.5,70.8 C43.3,71.6 44.6,71.6 45.4,70.8 L48.1,68.1 C51.2,69.6 56.2,69.6 60.4,66.0 C65.8,61.4 67.2,52.8 66.2,43.0 Z M47.5,64.8 L60.8,49.8 L62.0,51.0 L48.7,66.0 Z M59.8,56.0 A2.7,2.7 0 1,0 59.8,61.4 A2.7,2.7 0 1,0 59.8,56.0 Z" />
 </vector>

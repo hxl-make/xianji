@@ -2,6 +2,7 @@ package com.xianji.app.ui.me
 
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -81,11 +82,12 @@ fun AboutScreen(onBack: () -> Unit, onOpenPrivacy: () -> Unit) {
     }
 }
 
-/** 和桌面图标一样：鲜绿渐变底 + 前景图。两层都按自适应图标的规格画，可见部分是 108dp 里中间的 72dp。 */
+/** 和桌面图标一样：柔白渐变底 + 鲜度色环前景图。两层都按自适应图标的规格画，可见部分是 108dp 里中间的 72dp。 */
 @Composable
 private fun AppIcon() {
+    val shape = RoundedCornerShape(22.dp)
     Box(
-        Modifier.size(88.dp).clip(RoundedCornerShape(22.dp)),
+        Modifier.size(88.dp).clip(shape).border(0.5.dp, Xj.colors.divider, shape),
         contentAlignment = Alignment.Center,
     ) {
         Image(painterResource(R.drawable.ic_launcher_background), null, Modifier.requiredSize(132.dp))

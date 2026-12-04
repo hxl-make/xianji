@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <color name="brand_blue">#0866FF</color>
-    <!-- 图标主色（鲜绿），用于通知小图标着色 -->
-    <color name="brand_green">#0FA866</color>
+    <!-- 图标主色（鲜叶绿），用于通知小图标着色 -->
+    <color name="brand_green">#1EA852</color>
     <color name="ground">#F0F2F5</color>
 </resources>
