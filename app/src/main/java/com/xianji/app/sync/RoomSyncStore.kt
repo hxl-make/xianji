@@ -12,6 +12,7 @@ import com.xianji.app.data.Location
 import com.xianji.app.data.Member
 import com.xianji.app.data.PhotoStore
 import com.xianji.app.data.SyncClock
+import kotlinx.coroutines.flow.first
 import java.io.File
 import java.time.LocalDate
 
@@ -34,22 +35,25 @@ class RoomSyncStore(
 
     override suspend fun mergeItems(remote: List<ItemDto>): List<String> {
         val want = mutableListOf<String>()
+        val obsoletePhotos = mutableSetOf<String>()
         db.withTransaction {
             for (incoming in remote) {
                 val local = items.getByUid(incoming.uid)
                 val localDto = local?.toDto()
                 val r = SyncMerge.keepNewFields(incoming.copy(photo = SyncMerge.safePhotoName(incoming.photo)), localDto)
-                if (!SyncMerge.remoteWins(localDto, r)) continue
-                val merged = r.toItem(local)
-                if (local == null) items.insert(merged) else items.update(merged)
-                if (r.deleted) {
-                    photos.delete(local?.photoPath)
-                } else if (r.photo != null && !photos.fileFor(r.photo).isFile) {
-                    want += r.photo
-                }
+                val kept = if (SyncMerge.remoteWins(localDto, r)) {
+                    val merged = r.toItem(local)
+                    if (local == null) items.insert(merged) else items.update(merged)
+                    if (r.deleted) local?.photoPath?.let(obsoletePhotos::add)
+                    r
+                } else localDto
+                // 元数据可能早已存好，照片还没传完；每轮都补查保留下来的版本。
+                val photo = kept?.takeUnless { it.deleted }?.photo
+                if (photo != null && !photos.fileFor(photo).isFile) want += photo
             }
         }
         remote.maxOfOrNull { it.updatedAt }?.let { clock.observe(it) }
+        deleteUnreferencedPhotos(obsoletePhotos)
         return want
     }
 
@@ -57,6 +61,7 @@ class RoomSyncStore(
 
     override suspend fun mergeMembers(remote: List<MemberDto>): List<MemberDto> {
         val added = mutableListOf<MemberDto>()
+        val obsoletePhotos = mutableSetOf<String>()
         db.withTransaction {
             for (incoming in remote) {
                 val r = incoming.copy(avatar = SyncMerge.safePhotoName(incoming.avatar))
@@ -64,19 +69,30 @@ class RoomSyncStore(
                 if (SyncMerge.remoteWins(local?.toDto(), r)) {
                     members.upsert(r.toEntity())
                     if (local == null) added += r
-                    // 换了头像，旧照片用不到了
-                    if (local?.avatar != null && local.avatar != r.avatar) photos.delete(photos.fileFor(local.avatar).path)
+                    if (local?.avatar != null && local.avatar != r.avatar) obsoletePhotos += photos.fileFor(local.avatar).path
                 }
             }
         }
         remote.maxOfOrNull { it.updatedAt }?.let { clock.observe(it) }
+        deleteUnreferencedPhotos(obsoletePhotos)
         return added
+    }
+
+    /** 文件不能随数据库回滚；只在提交成功后清理，并保留仍被其他记录或本机头像引用的文件。 */
+    private suspend fun deleteUnreferencedPhotos(candidates: Set<String>) {
+        if (candidates.isEmpty()) return
+        val used = items.allForSync().filterNot { it.deleted }.mapNotNull { it.photoPath?.let { path -> File(path).name } }.toMutableSet()
+        used += members.all().mapNotNull { it.avatar }
+        family.prefs.first().myAvatar?.let(used::add)
+        candidates.filter { File(it).name !in used }.forEach(photos::delete)
     }
 
     override suspend fun missingAvatars(): List<String> =
         members.all().mapNotNull { it.avatar }.filter { !photos.fileFor(it).isFile }
 
     override suspend fun allMessages(): List<MessageDto> = chat.recentForSync().map { it.toDto() }
+
+    override suspend fun messagesForBackup(): List<MessageDto> = chat.allForBackup().map { it.toDto() }
 
     override suspend fun mergeMessages(remote: List<MessageDto>): List<MessageDto> {
         val added = mutableListOf<MessageDto>()

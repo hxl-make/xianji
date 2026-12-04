@@ -11,7 +11,7 @@ import com.xianji.app.XianjiApp
 import com.xianji.app.localized
 import java.time.Duration
 import java.time.LocalDate
-import java.time.LocalDateTime
+import java.time.ZonedDateTime
 
 class ReminderWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
     override suspend fun doWork(): Result {
@@ -40,11 +40,8 @@ object ReminderScheduler {
 
     /** 排到下一个提醒时间点（今天的已过就排明天）。 */
     fun schedule(context: Context, hour: Int, minute: Int, replace: Boolean) {
-        val now = LocalDateTime.now()
-        var next = now.toLocalDate().atTime(hour, minute)
-        if (!next.isAfter(now)) next = next.plusDays(1)
         val request = OneTimeWorkRequestBuilder<ReminderWorker>()
-            .setInitialDelay(Duration.between(now, next))
+            .setInitialDelay(nextReminderDelay(ZonedDateTime.now(), hour, minute))
             .build()
         val policy = if (replace) ExistingWorkPolicy.REPLACE else ExistingWorkPolicy.KEEP
         WorkManager.getInstance(context).enqueueUniqueWork(DAILY, policy, request)
@@ -57,4 +54,11 @@ object ReminderScheduler {
             .build()
         WorkManager.getInstance(context).enqueueUniqueWork(NOW, ExistingWorkPolicy.REPLACE, request)
     }
+}
+
+internal fun nextReminderDelay(now: ZonedDateTime, hour: Int, minute: Int): Duration {
+    val today = now.toLocalDate()
+    var next = today.atTime(hour, minute).atZone(now.zone)
+    if (!next.isAfter(now)) next = today.plusDays(1).atTime(hour, minute).atZone(now.zone)
+    return Duration.between(now, next)
 }

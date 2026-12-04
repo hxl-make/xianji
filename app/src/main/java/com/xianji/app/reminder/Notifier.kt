@@ -9,6 +9,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
+import android.net.Uri
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
@@ -23,12 +24,12 @@ object Notifier {
     const val ID_CHAT = 3001
     const val ID_SHAKE = 3002
     const val ID_LIKE = 3003
-    /** 吃药提醒每种药一条：4000 起，见 [MedicineAlarm.notificationId]。 */
+    /** 每种药用独立 tag，与固定编号共同标识通知。 */
     const val ID_DOSE = 4000
     /** 吃药提醒单独一个类别，重要程度高（会弹出横幅），用户也能在系统设置里单独关掉。 */
     private const val DOSE_CHANNEL_ID = "medicine"
 
-    fun cancel(context: Context, id: Int) = NotificationManagerCompat.from(context).cancel(id)
+    fun cancel(context: Context, id: Int, tag: String? = null) = NotificationManagerCompat.from(context).cancel(tag, id)
 
     /** 切换语言后再调一次，系统设置里的通知类别名称也跟着换。 */
     fun createChannel(context: Context) {
@@ -44,7 +45,7 @@ object Notifier {
 
     /** 吃药提醒，带「吃过了」按钮，点了就收起这条通知。 */
     @SuppressLint("MissingPermission") // canPost 已检查
-    fun postDose(context: Context, id: Int, title: String, body: String) {
+    fun postDose(context: Context, tag: String, title: String, body: String) {
         if (!canPost(context)) return
         val open = PendingIntent.getActivity(
             context, 0,
@@ -52,8 +53,11 @@ object Notifier {
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
         val taken = PendingIntent.getBroadcast(
-            context, id,
-            Intent(context, MedicineReceiver::class.java).setAction(MedicineAlarm.ACTION_TAKEN).putExtra(MedicineAlarm.EXTRA_NOTIFICATION, id),
+            context, ID_DOSE,
+            Intent(context, MedicineReceiver::class.java).setAction(MedicineAlarm.ACTION_TAKEN)
+                .setData(Uri.fromParts("xianji-dose", tag, null))
+                .putExtra(MedicineAlarm.EXTRA_NOTIFICATION, ID_DOSE)
+                .putExtra(MedicineAlarm.EXTRA_NOTIFICATION_TAG, tag),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
         val notification = NotificationCompat.Builder(context, DOSE_CHANNEL_ID)
@@ -68,7 +72,7 @@ object Notifier {
             .addAction(0, context.localized().resources.getString(R.string.dose_taken), taken)
             .setAutoCancel(true)
             .build()
-        NotificationManagerCompat.from(context).notify(id, notification)
+        NotificationManagerCompat.from(context).notify(tag, ID_DOSE, notification)
     }
 
     fun canPost(context: Context): Boolean =

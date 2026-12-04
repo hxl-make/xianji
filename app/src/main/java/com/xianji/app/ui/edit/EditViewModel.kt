@@ -1,5 +1,7 @@
 package com.xianji.app.ui.edit
 
+import android.database.sqlite.SQLiteException
+import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.xianji.app.data.Category
@@ -321,9 +323,10 @@ class EditViewModel(
                 newPhotos.filter { it != s.photoPath }.forEach(photos::delete)
                 newPhotos.clear()
                 _state.update { it.copy(saving = false, saved = true) }
-            } catch (e: Exception) {
+            } catch (e: SQLiteException) {
+                // 本机空间不足等数据库错误可在原表单重试；照片仍由当前草稿持有。
+                Log.e("EditViewModel", "Could not save item", e)
                 _state.update { it.copy(saving = false) }
-                throw e
             }
         }
     }

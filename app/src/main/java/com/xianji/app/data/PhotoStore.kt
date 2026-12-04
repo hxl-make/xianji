@@ -5,10 +5,12 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.ImageDecoder
 import android.graphics.Matrix
+import android.media.ExifInterface
 import android.net.Uri
 import android.os.Build
 import java.io.File
 import java.io.FileOutputStream
+import java.io.IOException
 import java.util.UUID
 import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
@@ -28,7 +30,16 @@ class PhotoStore(private val context: Context) {
 
     suspend fun save(bitmap: Bitmap): String = withContext(Dispatchers.IO) {
         val file = File(dir, "p_${UUID.randomUUID()}.jpg")
-        FileOutputStream(file).use { bitmap.scaledDown(1280).compress(Bitmap.CompressFormat.JPEG, 85, it) }
+        try {
+            FileOutputStream(file).use {
+                if (!bitmap.scaledDown(1280).compress(Bitmap.CompressFormat.JPEG, 85, it)) {
+                    throw IOException("Could not encode photo")
+                }
+            }
+        } catch (error: Exception) {
+            runCatching { file.delete() }
+            throw error
+        }
         file.absolutePath
     }
 
@@ -53,7 +64,7 @@ class PhotoStore(private val context: Context) {
     fun fileFor(name: String): File = File(dir, name)
     fun read(name: String): ByteArray? = fileFor(name).takeIf { it.isFile }?.readBytes()
     fun write(name: String, bytes: ByteArray) {
-        fileFor(name).writeBytes(bytes)
+        writeFileAtomically(fileFor(name)) { it.write(bytes) }
         _changes.update { it + 1 }
     }
 
@@ -67,12 +78,39 @@ class PhotoStore(private val context: Context) {
                     if (longest > 3000) decoder.setTargetSampleSize(longest / 2000)
                 }
             } else {
+                val orientation = runCatching {
+                    context.contentResolver.openInputStream(uri)?.use {
+                        ExifInterface(it).getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL)
+                    }
+                }.getOrNull() ?: ExifInterface.ORIENTATION_NORMAL
                 context.contentResolver.openInputStream(uri)?.use {
                     BitmapFactory.decodeStream(it, null, BitmapFactory.Options().apply { inSampleSize = 2 })
-                }
+                }?.oriented(orientation)
             }
         }.getOrNull()
     }
+}
+
+/** Android 8 的 BitmapFactory 不会像 ImageDecoder 那样应用 EXIF 方向。 */
+private fun Bitmap.oriented(orientation: Int): Bitmap {
+    val matrix = Matrix()
+    when (orientation) {
+        ExifInterface.ORIENTATION_FLIP_HORIZONTAL -> matrix.setScale(-1f, 1f)
+        ExifInterface.ORIENTATION_ROTATE_180 -> matrix.setRotate(180f)
+        ExifInterface.ORIENTATION_FLIP_VERTICAL -> matrix.setScale(1f, -1f)
+        ExifInterface.ORIENTATION_TRANSPOSE -> {
+            matrix.setRotate(90f)
+            matrix.postScale(-1f, 1f)
+        }
+        ExifInterface.ORIENTATION_ROTATE_90 -> matrix.setRotate(90f)
+        ExifInterface.ORIENTATION_TRANSVERSE -> {
+            matrix.setRotate(270f)
+            matrix.postScale(-1f, 1f)
+        }
+        ExifInterface.ORIENTATION_ROTATE_270 -> matrix.setRotate(270f)
+        else -> return this
+    }
+    return Bitmap.createBitmap(this, 0, 0, width, height, matrix, true)
 }
 
 /** 头像的边长（像素）。320 在大屏上也够清楚，一张二三十 KB，同步不费事。 */

@@ -178,6 +178,9 @@ interface ChatDao {
     @Query("SELECT * FROM chat_messages ORDER BY createdAt DESC LIMIT 1000")
     suspend fun recentForSync(): List<ChatMessage>
 
+    @Query("SELECT * FROM chat_messages ORDER BY createdAt, id")
+    suspend fun allForBackup(): List<ChatMessage>
+
     @Insert(onConflict = androidx.room.OnConflictStrategy.IGNORE)
     suspend fun insert(message: ChatMessage): Long
 

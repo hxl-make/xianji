@@ -287,7 +287,7 @@ object DateParser {
     /** 全角转半角、繁体转简体，并修正识别里常见的 O→0、l→1、斜杠读成竖线或 1 的混淆。长度不变。 */
     fun normalize(raw: String): String {
         val sb = StringBuilder(raw.length)
-        for (ch in raw) {
+        for ((index, ch) in raw.withIndex()) {
             sb.append(
                 when (ch) {
                     in '０'..'９' -> '0' + (ch - '０')
@@ -298,7 +298,7 @@ object DateParser {
                     '／' -> '/'
                     '－', '—', '–', '―' -> '-'
                     '　' -> ' '
-                    '\r' -> '\n'
+                    '\r' -> if (raw.getOrNull(index + 1) == '\n') ' ' else '\n'
                     else -> CHAR_MAP[ch] ?: ch
                 }
             )
@@ -318,8 +318,9 @@ object DateParser {
             for (match in pattern.regex.findAll(text)) {
                 val range = match.range
                 if (range.any { taken[it] }) continue
-                val date = pattern.toDate(match.groupValues)?.takeIf(inRange) ?: continue
+                // 完整日期即使无效也占住原文，不能再把其中的年月当成有效日期。
                 range.forEach { taken[it] = true }
+                val date = pattern.toDate(match.groupValues)?.takeIf(inRange) ?: continue
                 hits += Hit(date, pattern.monthOnly, range.first, range.last + 1, match.value.trim())
             }
         }
@@ -384,6 +385,7 @@ object DateParser {
             val index = ctx.lastIndexOf(key)
             if (index < 0) continue
             val end = index + key.length
+            if (key.isLatin() && (ctx.getOrNull(index - 1)?.isLetter() == true || ctx.getOrNull(end)?.isLetter() == true)) continue
             if (end > bestEnd || (end == bestEnd && key.length > best!!.first.length)) {
                 bestEnd = end
                 best = key to role
