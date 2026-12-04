@@ -85,9 +85,9 @@ internal class FakePhone(name: String) : SyncStore, SyncHost {
     override suspend fun mergeItems(remote: List<ItemDto>): List<String> {
         val want = mutableListOf<String>()
         for (r in remote) {
-            if (!SyncMerge.remoteWins(items[r.uid], r)) continue
-            items[r.uid] = r
-            if (r.photo != null && r.photo !in photos) want += r.photo
+            if (SyncMerge.remoteWins(items[r.uid], r)) items[r.uid] = r
+            val photo = items[r.uid]?.takeUnless { it.deleted }?.photo
+            if (photo != null && photo !in photos) want += photo
         }
         return want
     }

@@ -75,7 +75,6 @@ import com.xianji.app.ui.theme.Xj
 import com.xianji.app.ui.theme.XjIcons
 import java.time.LocalDate
 import java.time.temporal.ChronoUnit
-import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
@@ -98,10 +97,8 @@ class DetailViewModel(
     private val photos: PhotoStore,
     private val id: Long,
 ) : ViewModel() {
-    private val closing = MutableStateFlow(false)
-
-    val state: StateFlow<DetailState> = combine(items.observe(id), settings.settings, todayFlow(), closing, family.prefs) { item, s, today, closing, prefs ->
-        DetailState(true, item, today, s.timeLabel, gone = closing || item == null || item.status != ItemStatus.ACTIVE, family = prefs)
+    val state: StateFlow<DetailState> = combine(items.observe(id), settings.settings, todayFlow(), family.prefs) { item, s, today, prefs ->
+        DetailState(true, item, today, s.timeLabel, gone = item == null || item.status != ItemStatus.ACTIVE, family = prefs)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), DetailState())
 
     fun handle(status: ItemStatus) = viewModelScope.launch { items.setStatus(id, status) }
@@ -112,7 +109,6 @@ class DetailViewModel(
 
     fun delete() = viewModelScope.launch {
         val item = items.get(id) ?: return@launch
-        closing.value = true
         items.delete(item)
         photos.delete(item.photoPath)
     }

@@ -1,5 +1,6 @@
 package com.xianji.app.sync
 
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
@@ -36,6 +37,7 @@ interface SyncStore {
     /** 成员头像里本机还没有的照片文件名。 */
     suspend fun missingAvatars(): List<String>
     suspend fun allMessages(): List<MessageDto>
+    suspend fun messagesForBackup(): List<MessageDto> = allMessages()
     /** 合并家庭群消息，返回这次新收到的消息。 */
     suspend fun mergeMessages(remote: List<MessageDto>): List<MessageDto>
     /** 手动设置的家庭人数；没设置过为空。 */
@@ -336,9 +338,13 @@ class SyncPeer(
     /** 统一处理超时和关闭：蓝牙读写没有超时，到时间直接关掉连接。 */
     private suspend fun <T> session(link: Link, block: suspend (FrameIO) -> T?): T? = withContext(Dispatchers.IO) {
         coroutineScope {
-            val watchdog = launch {
-                delay(SESSION_TIMEOUT_MS)
-                runCatching { link.close() }
+            val watchdog = launch(start = CoroutineStart.UNDISPATCHED) {
+                try {
+                    delay(SESSION_TIMEOUT_MS)
+                } finally {
+                    // 退到后台会取消会话，也要关闭连接来唤醒正在阻塞的蓝牙/TCP 读。
+                    runCatching { link.close() }
+                }
             }
             try {
                 block(FrameIO(link))
@@ -346,7 +352,6 @@ class SyncPeer(
                 null
             } finally {
                 watchdog.cancel()
-                runCatching { link.close() }
             }
         }
     }

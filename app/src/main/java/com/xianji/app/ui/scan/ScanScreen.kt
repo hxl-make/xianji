@@ -104,6 +104,8 @@ import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.math.max
 import kotlin.math.min
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -166,40 +168,50 @@ fun ScanScreen(
     }
 
     if (granted) {
-        DisposableEffect(lifecycleOwner) {
+        DisposableEffect(lifecycleOwner, mode, recognizer) {
             val future = ProcessCameraProvider.getInstance(context)
+            var disposed = false
+            var provider: ProcessCameraProvider? = null
             var analysis: ImageAnalysis? = null
+            val cases = mutableListOf<UseCase>()
             future.addListener({
-                val provider = future.get()
-                val preview = Preview.Builder().setResolutionSelector(selector(null, null)).build()
-                    .also { it.setSurfaceProvider(previewView.surfaceProvider) }
-                val cases = mutableListOf<UseCase>(preview, imageCapture)
-                analysis = ImageAnalysis.Builder()
-                    .setResolutionSelector(selector(Size(1280, 960), ResolutionStrategy.FALLBACK_RULE_CLOSEST_HIGHER_THEN_LOWER))
-                    .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
-                    .build()
-                    .also { a ->
-                        if (mode == ScanMode.QR) {
-                            a.setAnalyzer(executor, QrAnalyzer(ContextCompat.getMainExecutor(context), qrDelivered, onQrResult))
-                        } else if (recognizer != null) {
-                            a.setAnalyzer(executor, TextAnalyzer(recognizer) { text, w, h -> live = nextLiveScan(live, text, w, h) })
-                        }
-                        cases += a
-                    }
+                if (disposed) return@addListener
                 runCatching {
-                    provider.unbindAll()
-                    camera = provider.bindToLifecycle(lifecycleOwner, CameraSelector.DEFAULT_BACK_CAMERA, *cases.toTypedArray())
+                    val readyProvider = future.get().also { provider = it }
+                    val preview = Preview.Builder().setResolutionSelector(selector(null, null)).build()
+                        .also { it.setSurfaceProvider(previewView.surfaceProvider) }
+                    cases += preview
+                    cases += imageCapture
+                    analysis = ImageAnalysis.Builder()
+                        .setResolutionSelector(selector(Size(1280, 960), ResolutionStrategy.FALLBACK_RULE_CLOSEST_HIGHER_THEN_LOWER))
+                        .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
+                        .build()
+                        .also { a ->
+                            if (mode == ScanMode.QR) {
+                                a.setAnalyzer(executor, QrAnalyzer(ContextCompat.getMainExecutor(context), qrDelivered) { payload ->
+                                    if (!disposed) onQrResult(payload)
+                                })
+                            } else if (recognizer != null) {
+                                a.setAnalyzer(executor, TextAnalyzer(recognizer) { text, w, h ->
+                                    if (!disposed) live = nextLiveScan(live, text, w, h)
+                                })
+                            }
+                            cases += a
+                        }
+                    camera = readyProvider.bindToLifecycle(lifecycleOwner, CameraSelector.DEFAULT_BACK_CAMERA, *cases.toTypedArray())
                 }.onFailure { error = R.string.scan_camera_failed }
             }, ContextCompat.getMainExecutor(context))
             onDispose {
+                disposed = true
                 analysis?.clearAnalyzer()
-                if (future.isDone) runCatching { future.get().unbindAll() }
+                runCatching { provider?.unbind(*cases.toTypedArray()) }
+                camera = null
             }
         }
     }
     LaunchedEffect(torch, camera) { camera?.cameraControl?.enableTorch(torch) }
 
-    suspend fun finish(bitmap: Bitmap?, fromCamera: Boolean) {
+    suspend fun finish(bitmap: Bitmap?, liveCandidate: ParsedDates? = null) {
         if (bitmap == null) {
             busy = false
             error = R.string.scan_photo_bad
@@ -220,15 +232,26 @@ fun ScanScreen(
             }
             return
         }
-        val path = container.photos.save(bitmap)
         val still: ParsedDates? = recognizer?.let { rec ->
-            runCatching {
+            try {
                 val input = withContext(Dispatchers.Default) { InputImage.fromBitmap(bitmap.scaledDown(2048), 0) }
                 DateParser.parse(rec.process(input).await().text, LocalDate.now())
-            }.getOrNull()
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                null
+            }
         }
-        val liveCandidate = if (fromCamera) live?.takeIf { SystemClock.elapsedRealtime() - it.at < 3_000 }?.parsed else null
         val best = DateParser.pickBest(liveCandidate, still)
+        val path = try {
+            container.photos.save(bitmap)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            busy = false
+            error = R.string.scan_capture_failed
+            return
+        }
         onResult(ScanOutcome(path, best))
     }
 
@@ -236,17 +259,18 @@ fun ScanScreen(
         if (busy || camera == null) return
         busy = true
         error = null
+        val liveCandidate = live?.takeIf { SystemClock.elapsedRealtime() - it.at < 3_000 }?.parsed
         imageCapture.takePicture(ContextCompat.getMainExecutor(context), object : ImageCapture.OnImageCapturedCallback() {
             override fun onCaptureSuccess(image: ImageProxy) {
-                scope.launch {
-                    val bitmap = withContext(Dispatchers.Default) {
-                        try {
+                scope.launch(start = CoroutineStart.UNDISPATCHED) {
+                    val bitmap = try {
+                        withContext(Dispatchers.Default) {
                             runCatching { image.toBitmap().rotated(image.imageInfo.rotationDegrees) }.getOrNull()
-                        } finally {
-                            image.close()
                         }
+                    } finally {
+                        image.close()
                     }
-                    finish(bitmap, fromCamera = true)
+                    finish(bitmap, liveCandidate)
                 }
             }
 
@@ -261,7 +285,7 @@ fun ScanScreen(
         if (uri != null) {
             busy = true
             error = null
-            scope.launch { finish(container.photos.load(uri), fromCamera = false) }
+            scope.launch { finish(container.photos.load(uri)) }
         }
     }
 

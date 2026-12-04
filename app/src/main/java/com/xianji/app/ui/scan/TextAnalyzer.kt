@@ -37,12 +37,17 @@ class TextAnalyzer(
         val upright = rotation % 180 == 0
         val width = if (upright) image.width else image.height
         val height = if (upright) image.height else image.width
-        recognizer.process(InputImage.fromMediaImage(media, rotation))
-            .addOnSuccessListener { onText(it, width, height) }
-            .addOnCompleteListener {
-                busy = false
-                image.close()
-            }
+        try {
+            recognizer.process(InputImage.fromMediaImage(media, rotation))
+                .addOnSuccessListener { onText(it, width, height) }
+                .addOnCompleteListener {
+                    busy = false
+                    image.close()
+                }
+        } catch (_: Exception) {
+            busy = false
+            image.close()
+        }
     }
 }
 

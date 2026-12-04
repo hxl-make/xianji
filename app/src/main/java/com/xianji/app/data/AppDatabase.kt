@@ -71,6 +71,9 @@ interface ItemDao {
     @Query("SELECT * FROM items")
     suspend fun allForSync(): List<Item>
 
+    @Query("SELECT DISTINCT photoPath FROM items WHERE deleted = 0 AND photoPath IS NOT NULL")
+    suspend fun referencedPhotoPaths(): List<String>
+
     @Query("SELECT MAX(updatedAt) FROM items")
     suspend fun maxUpdatedAt(): Long?
 
@@ -177,6 +180,9 @@ interface ChatDao {
 
     @Query("SELECT * FROM chat_messages ORDER BY createdAt DESC LIMIT 1000")
     suspend fun recentForSync(): List<ChatMessage>
+
+    @Query("SELECT * FROM chat_messages ORDER BY createdAt, id")
+    suspend fun allForBackup(): List<ChatMessage>
 
     @Insert(onConflict = androidx.room.OnConflictStrategy.IGNORE)
     suspend fun insert(message: ChatMessage): Long

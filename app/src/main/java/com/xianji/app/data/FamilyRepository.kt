@@ -1,6 +1,8 @@
 package com.xianji.app.data
 
 import android.content.Context
+import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
@@ -46,7 +48,8 @@ data class FamilyPrefs(
 
 private val Context.familyStore by preferencesDataStore(name = "family")
 
-class FamilyRepository(private val context: Context) {
+class FamilyRepository internal constructor(private val store: DataStore<Preferences>) {
+    constructor(context: Context) : this(context.familyStore)
     private object Keys {
         val myId = stringPreferencesKey("my_id")
         val myName = stringPreferencesKey("my_name")
@@ -58,7 +61,7 @@ class FamilyRepository(private val context: Context) {
         val householdAt = longPreferencesKey("household_at")
     }
 
-    val prefs: Flow<FamilyPrefs> = context.familyStore.data.map { p ->
+    val prefs: Flow<FamilyPrefs> = store.data.map { p ->
         FamilyPrefs(
             myId = p[Keys.myId] ?: "",
             myName = p[Keys.myName] ?: "",
@@ -73,7 +76,7 @@ class FamilyRepository(private val context: Context) {
 
     /** 设置家庭人数（0 = 按成员数）。 */
     suspend fun setHousehold(size: Int, at: Long) {
-        context.familyStore.edit {
+        store.edit {
             it[Keys.householdSize] = size.coerceIn(0, MAX_HOUSEHOLD)
             it[Keys.householdAt] = at
         }
@@ -83,32 +86,40 @@ class FamilyRepository(private val context: Context) {
     suspend fun household(): HouseholdDto? = prefs.first().takeIf { it.householdAt > 0 }?.let { HouseholdDto(it.householdSize, it.householdAt) }
 
     suspend fun mergeHousehold(remote: HouseholdDto) {
-        if (SyncMerge.remoteWins(household(), remote)) setHousehold(remote.size, remote.updatedAt)
+        store.edit { p ->
+            val at = p[Keys.householdAt] ?: 0L
+            val local = if (at > 0) HouseholdDto(p[Keys.householdSize] ?: 0, at) else null
+            if (SyncMerge.remoteWins(local, remote)) {
+                p[Keys.householdSize] = remote.size.coerceIn(0, MAX_HOUSEHOLD)
+                p[Keys.householdAt] = remote.updatedAt
+            }
+        }
     }
 
     suspend fun setChatReadAt(at: Long) {
-        context.familyStore.edit { it[Keys.chatReadAt] = at }
+        store.edit { it[Keys.chatReadAt] = at }
     }
 
     /** 第一次调用时生成本机的成员 id。 */
     suspend fun current(): FamilyPrefs {
         val p = prefs.first()
         if (p.myId.isNotEmpty()) return p
-        val id = java.util.UUID.randomUUID().toString()
-        context.familyStore.edit { it[Keys.myId] = id }
-        return p.copy(myId = id)
+        store.edit {
+            if (it[Keys.myId].isNullOrEmpty()) it[Keys.myId] = java.util.UUID.randomUUID().toString()
+        }
+        return prefs.first()
     }
 
     suspend fun setMyName(name: String) {
-        context.familyStore.edit { it[Keys.myName] = name }
+        store.edit { it[Keys.myName] = name }
     }
 
     suspend fun setMyAvatar(name: String?) {
-        context.familyStore.edit { if (name == null) it.remove(Keys.myAvatar) else it[Keys.myAvatar] = name }
+        store.edit { if (name == null) it.remove(Keys.myAvatar) else it[Keys.myAvatar] = name }
     }
 
     suspend fun setFamily(family: FamilyInfo, myName: String, joinedAt: Long) {
-        context.familyStore.edit {
+        store.edit {
             it[Keys.family] = SyncJson.encodeToString(FamilyInfo.serializer(), family)
             it[Keys.myName] = myName
             it[Keys.myJoinedAt] = joinedAt
@@ -116,7 +127,7 @@ class FamilyRepository(private val context: Context) {
     }
 
     suspend fun leave() {
-        context.familyStore.edit {
+        store.edit {
             it.remove(Keys.family)
             it.remove(Keys.myJoinedAt)
             it.remove(Keys.householdSize)

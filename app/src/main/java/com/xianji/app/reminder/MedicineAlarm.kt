@@ -12,6 +12,7 @@ import com.xianji.app.XianjiApp
 import com.xianji.app.data.Item
 import com.xianji.app.domain.Dose
 import com.xianji.app.domain.DoseUnit
+import com.xianji.app.domain.effectiveExpiry
 import com.xianji.app.localized
 import java.time.Duration
 import java.time.LocalDate
@@ -30,6 +31,7 @@ object MedicineAlarm {
     const val ACTION_TAKEN = "com.xianji.app.action.DOSE_TAKEN"
     const val EXTRA_AT = "at"
     const val EXTRA_NOTIFICATION = "notification"
+    const val EXTRA_NOTIFICATION_TAG = "notification_tag"
     private const val REQUEST_ALARM = 1
 
     /** 闹钟晚了这么久（比如关机、长时间省电）就不补发，免得一下子弹出一堆过时的提醒。 */
@@ -55,19 +57,19 @@ object MedicineAlarm {
         if (!stale) {
             val res = context.localized().resources
             for (item in Dose.due(items, myId, planned)) {
-                Notifier.postDose(context, notificationId(item), title(res, planned), body(res, item, now.toLocalDate()))
+                Notifier.postDose(context, notificationTag(item), title(res, planned), body(res, item, now.toLocalDate()))
             }
         }
         schedule(context, Dose.next(items, myId, if (stale) now else planned)?.at)
     }
 
-    fun notificationId(item: Item): Int = Notifier.ID_DOSE + (item.uid.hashCode() and 0x3ff)
+    fun notificationTag(item: Item): String = "dose:${item.uid}"
 
     fun title(res: Resources, at: LocalDateTime): String = res.getString(R.string.dose_notify_title, Dose.label(at.toLocalTime()))
 
     fun body(res: Resources, item: Item, today: LocalDate): String {
         val line = res.getString(R.string.dose_notify_body, item.name, amountText(res, item.doseAmount, DoseUnit.of(item.doseUnit)))
-        return if (item.expiryDate.isBefore(today)) line + res.getString(R.string.dose_notify_expired) else line
+        return if (item.effectiveExpiry().isBefore(today)) line + res.getString(R.string.dose_notify_expired) else line
     }
 
     /** 「1 片」「0.5 片」「2 tablets」；没填剂量时只写单位前面的数字为 1。 */
@@ -100,7 +102,10 @@ object MedicineAlarm {
 class MedicineReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action == MedicineAlarm.ACTION_TAKEN) {
-            Notifier.cancel(context, intent.getIntExtra(MedicineAlarm.EXTRA_NOTIFICATION, 0))
+            Notifier.cancel(
+                context, intent.getIntExtra(MedicineAlarm.EXTRA_NOTIFICATION, 0),
+                intent.getStringExtra(MedicineAlarm.EXTRA_NOTIFICATION_TAG),
+            )
             return
         }
         val result = goAsync()
@@ -111,6 +116,10 @@ class MedicineReceiver : BroadcastReceiver() {
                     MedicineAlarm.fire(context, planned)
                 } else {
                     MedicineAlarm.refresh(context)
+                    if (intent.action == Intent.ACTION_TIME_CHANGED || intent.action == Intent.ACTION_TIMEZONE_CHANGED) {
+                        val settings = (context.applicationContext as XianjiApp).container.settings.current()
+                        ReminderScheduler.schedule(context, settings.hour, settings.minute, replace = true)
+                    }
                 }
             } finally {
                 result.finish()

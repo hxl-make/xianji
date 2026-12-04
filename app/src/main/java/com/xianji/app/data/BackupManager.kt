@@ -9,8 +9,10 @@ import com.xianji.app.sync.SyncJson
 import com.xianji.app.sync.SyncMerge
 import com.xianji.app.sync.SyncStore
 import java.io.ByteArrayOutputStream
+import java.io.File
 import java.io.InputStream
 import java.io.OutputStream
+import java.nio.file.Files
 import java.util.zip.ZipEntry
 import java.util.zip.ZipInputStream
 import java.util.zip.ZipOutputStream
@@ -58,7 +60,7 @@ class BackupManager(
     suspend fun importUri(context: Context, uri: Uri): Result<BackupCounts> = withContext(Dispatchers.IO) {
         runCatching {
             val input = context.contentResolver.openInputStream(uri) ?: error("cannot open input stream")
-            input.use { importFrom(it) }
+            input.use { importFrom(it, context.cacheDir) }
         }
     }
 
@@ -68,7 +70,7 @@ class BackupManager(
             .map { it.copy(photo = SyncMerge.safePhotoName(it.photo), fields = ItemDto.FIELDS) }
         val itemUids = liveItems.map { it.uid }.toSet()
         val liveLikes = store.allLikes().filter { it.liked && it.itemUid in itemUids }
-        val liveMessages = store.allMessages()
+        val liveMessages = store.messagesForBackup()
         val backupSettings = getSettings()?.let { s ->
             BackupSettings(
                 hour = s.hour,
@@ -86,25 +88,42 @@ class BackupManager(
             settings = backupSettings,
         )
         val jsonBytes = SyncJson.encodeToString(BackupData.serializer(), payload).toByteArray(Charsets.UTF_8)
+        require(jsonBytes.size <= MAX_JSON_BYTES) { "backup manifest too large" }
         var photoCount = 0
+        var totalBytes = jsonBytes.size.toLong()
         ZipOutputStream(out.buffered()).use { zip ->
-            zip.putNextEntry(ZipEntry(MANIFEST_NAME))
-            zip.write(jsonBytes)
-            zip.closeEntry()
             for (name in liveItems.mapNotNull { it.photo }.distinct()) {
                 val bytes = store.readPhoto(name) ?: continue
+                totalBytes += bytes.size
+                require(bytes.size <= MAX_PHOTO_BYTES && totalBytes <= MAX_TOTAL_BYTES && photoCount + 2 <= MAX_ENTRIES) {
+                    "backup exceeds import limits"
+                }
                 zip.putNextEntry(ZipEntry("$PHOTOS_PREFIX$name"))
                 zip.write(bytes)
                 zip.closeEntry()
                 photoCount++
             }
+            // 只有照片全部写完才写清单，导出失败留下的半份文件无法被误当作完整备份导入。
+            zip.putNextEntry(ZipEntry(MANIFEST_NAME))
+            zip.write(jsonBytes)
+            zip.closeEntry()
         }
         BackupCounts(items = liveItems.size, photos = photoCount)
     }
 
-    suspend fun importFrom(input: InputStream): BackupCounts = withContext(Dispatchers.IO) {
+    suspend fun importFrom(input: InputStream, cacheDir: File? = null): BackupCounts = withContext(Dispatchers.IO) {
+        val staging = if (cacheDir == null) Files.createTempDirectory("xianji-restore-").toFile()
+            else Files.createTempDirectory(cacheDir.toPath(), "xianji-restore-").toFile()
+        try {
+            importStaged(input, staging)
+        } finally {
+            staging.deleteRecursively()
+        }
+    }
+
+    private suspend fun importStaged(input: InputStream, staging: File): BackupCounts {
         var jsonBytes: ByteArray? = null
-        val photos = linkedMapOf<String, ByteArray>()
+        val photos = linkedSetOf<String>()
         var entryCount = 0
         var totalBytes = 0L
 
@@ -115,21 +134,19 @@ class BackupManager(
                 when {
                     entry.isDirectory -> Unit
                     entry.name == MANIFEST_NAME -> {
-                        val bytes = readBounded(zip, MAX_JSON_BYTES)
-                        totalBytes += bytes.size
-                        if (totalBytes > MAX_TOTAL_BYTES) throw IllegalArgumentException("backup too large")
-                        jsonBytes = bytes
+                        val out = ByteArrayOutputStream()
+                        totalBytes += copyBounded(zip, out, MAX_JSON_BYTES)
+                        jsonBytes = out.toByteArray()
                     }
                     entry.name.startsWith(PHOTOS_PREFIX) -> {
                         val safe = SyncMerge.safePhotoName(entry.name.removePrefix(PHOTOS_PREFIX))
                         if (safe != null) {
-                            val bytes = readBounded(zip, MAX_PHOTO_BYTES)
-                            totalBytes += bytes.size
-                            if (totalBytes > MAX_TOTAL_BYTES) throw IllegalArgumentException("backup too large")
-                            photos[safe] = bytes
+                            totalBytes += File(staging, safe).outputStream().use { copyBounded(zip, it, MAX_PHOTO_BYTES) }
+                            photos += safe
                         }
                     }
                 }
+                require(totalBytes <= MAX_TOTAL_BYTES) { "backup too large" }
                 zip.closeEntry()
             }
         }
@@ -139,7 +156,7 @@ class BackupManager(
             .getOrElse { throw IllegalArgumentException("invalid backup.json", it) }
 
         // 先落盘照片，mergeItems 时才能直接确认照片文件存在
-        photos.forEach { (name, bytes) -> store.writePhoto(name, bytes) }
+        photos.forEach { name -> store.writePhoto(name, File(staging, name).readBytes()) }
 
         val cleanItems = data.items
             .filter { !it.deleted && it.uid.isNotBlank() && it.uid.length <= 64 }
@@ -152,11 +169,10 @@ class BackupManager(
         store.mergeMessages(data.messages)
         data.settings?.let { restoreSettings(it) }
         onImported()
-        BackupCounts(items = cleanItems.size, photos = photos.size)
+        return BackupCounts(items = cleanItems.size, photos = photos.size)
     }
 
-    private fun readBounded(stream: InputStream, maxBytes: Int): ByteArray {
-        val out = ByteArrayOutputStream()
+    private fun copyBounded(stream: InputStream, out: OutputStream, maxBytes: Int): Int {
         val buf = ByteArray(8_192)
         var total = 0
         while (true) {
@@ -166,7 +182,7 @@ class BackupManager(
             if (total > maxBytes) throw IllegalArgumentException("zip entry exceeds limit")
             out.write(buf, 0, read)
         }
-        return out.toByteArray()
+        return total
     }
 
     companion object {

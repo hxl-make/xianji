@@ -1,6 +1,7 @@
 package com.xianji.app.data
 
 import com.xianji.app.sync.FakePhone
+import com.xianji.app.sync.SyncStore
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -10,10 +11,72 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
+import java.nio.file.Files
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 
 class BackupManagerTest {
+
+    @Test
+    fun backupRestoresChatBeyondTheSyncWindow() = runBlocking {
+        val source = FakePhone("小雨")
+        repeat(1_001) { source.say("留言 $it") }
+        val store = object : SyncStore by source {
+            override suspend fun allMessages() = source.allMessages().takeLast(1_000)
+        }
+        val out = ByteArrayOutputStream()
+        BackupManager(store).exportTo(out)
+        val target = FakePhone("新手机")
+        BackupManager(target).importFrom(out.toByteArray().inputStream())
+        assertEquals(source.messages, target.messages)
+    }
+
+    @Test
+    fun incompletePhotoBackupLeavesLivePhotosAndCacheUntouched() = runBlocking {
+        val source = FakePhone("小雨").apply {
+            addItem("牛奶", photo = "p_milk.jpg", bytes = byteArrayOf(1))
+            addItem("果汁", photo = "p_juice.jpg", bytes = byteArrayOf(2))
+        }
+        val failingStore = object : SyncStore by source {
+            override fun readPhoto(name: String): ByteArray? {
+                if (name == "p_juice.jpg") throw java.io.IOException("read failed")
+                return source.readPhoto(name)
+            }
+        }
+        val out = ByteArrayOutputStream()
+        assertTrue(runCatching { BackupManager(failingStore).exportTo(out) }.isFailure)
+        val cache = Files.createTempDirectory("backup-test-").toFile()
+        try {
+            val target = FakePhone("新手机")
+            assertTrue(runCatching { BackupManager(target).importFrom(out.toByteArray().inputStream(), cache) }.isFailure)
+            assertTrue(target.photos.isEmpty())
+            assertTrue(target.items.isEmpty())
+            assertTrue(cache.listFiles()!!.isEmpty())
+        } finally {
+            cache.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun restorePassesOnePhotoAtATimeToTheStore() = runBlocking {
+        val source = FakePhone("旧手机")
+        val photo = ByteArray(1024 * 1024) { 42 }
+        repeat(72) { source.addItem("物品 $it", photo = "p_$it.jpg", bytes = photo) }
+        val archive = ByteArrayOutputStream()
+        BackupManager(source).exportTo(archive)
+        val target = FakePhone("新手机")
+        val restored = mutableSetOf<String>()
+        val store = object : SyncStore by target {
+            override fun writePhoto(name: String, bytes: ByteArray) {
+                assertArrayEquals(photo, bytes)
+                restored += name
+            }
+        }
+        val counts = BackupManager(store).importFrom(archive.toByteArray().inputStream())
+        assertEquals(72, counts.photos)
+        assertEquals(source.photos.keys, restored)
+        assertEquals(source.liveNames(), target.liveNames())
+    }
 
     @Test
     fun exportAndImportRoundTripsItemsPhotosLikesMessagesAndSettings() = runBlocking {

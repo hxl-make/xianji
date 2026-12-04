@@ -141,6 +141,30 @@ class DateParserTest {
         assertNull(r.expiry)
     }
 
+    @Test fun wordBeforeTheDateMustBeAWholeWord() {
+        val r = parse("Exported 2026.05.08")
+        assertEquals(LocalDate.of(2026, 5, 8), r.production)
+        assertNull(r.expiry)
+        assertEquals(DateSource.PRODUCTION_ONLY, r.source)
+        assertEquals(LocalDate.of(2026, 5, 8), parse("EXP2026.05.08").expiry)
+    }
+
+    @Test fun invalidFullDateCannotFallBackToItsMonth() {
+        for (text in listOf("EXP 31/02/2026", "EXP 2026年2月30日", "EXP 2026.02. 30")) {
+            val r = parse(text)
+            assertNull(text, r.expiry)
+            assertNull(text, r.production)
+            assertEquals(text, DateSource.NONE, r.source)
+        }
+    }
+
+    @Test fun labelsSurviveWindowsAndSingleCarriageReturnLineEndings() {
+        for (newline in listOf("\r\n", "\r", "\n")) {
+            assertEquals(LocalDate.of(2026, 10, 1), parse("EXP${newline}2026.10.01").expiry)
+            assertEquals(LocalDate.of(2026, 10, 1), parse("生产日期${newline}2026.10.01").production)
+        }
+    }
+
     @Test fun spacedSlashesAndSlashesReadAsBars() {
         assertEquals(LocalDate.of(2026, 12, 13), parse("Best before 13 / 12 / 2026").expiry)
         assertEquals(LocalDate.of(2026, 12, 13), parse("EXP 13|12|2026").expiry)
