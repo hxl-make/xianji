@@ -147,6 +147,8 @@ class DateParserTest {
         assertNull(r.expiry)
         assertEquals(DateSource.PRODUCTION_ONLY, r.source)
         assertEquals(LocalDate.of(2026, 5, 8), parse("EXP2026.05.08").expiry)
+        assertEquals(LocalDate.of(2026, 5, 8), parse("效期EXP 2026.05.08").expiry)
+        assertEquals(LocalDate.of(2026, 5, 8), parse("日期MFG:2026.05.08").production)
     }
 
     @Test fun invalidFullDateCannotFallBackToItsMonth() {

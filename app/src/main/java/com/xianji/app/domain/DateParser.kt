@@ -385,7 +385,7 @@ object DateParser {
             val index = ctx.lastIndexOf(key)
             if (index < 0) continue
             val end = index + key.length
-            if (key.isLatin() && (ctx.getOrNull(index - 1)?.isLetter() == true || ctx.getOrNull(end)?.isLetter() == true)) continue
+            if (key.isLatin() && (ctx.getOrNull(index - 1)?.isLatinLetter() == true || ctx.getOrNull(end)?.isLatinLetter() == true)) continue
             if (end > bestEnd || (end == bestEnd && key.length > best!!.first.length)) {
                 bestEnd = end
                 best = key to role
@@ -421,12 +421,14 @@ object DateParser {
             if (index < 0) return null
             val before = ctx.getOrNull(index - 1)
             val after = ctx.getOrNull(index + key.length)
-            if (after?.isLetter() != true && (!key.isLatin() || before?.isLetter() != true)) return index
+            val boundaryOk = if (key.isLatin()) before?.isLatinLetter() != true && after?.isLatinLetter() != true else after?.isLetter() != true
+            if (boundaryOk) return index
             from = index + 1
         }
     }
 
     private fun String.isLatin(): Boolean = all { it.code < 0x2E80 }
+    private fun Char.isLatinLetter(): Boolean = isLetter() && code < 0x2E80
 
     private fun findShelfLife(text: String): Pair<ShelfLife, String>? {
         for (match in SHELF.findAll(text)) {
