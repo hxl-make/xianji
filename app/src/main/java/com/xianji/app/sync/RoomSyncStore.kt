@@ -81,10 +81,14 @@ class RoomSyncStore(
     /** 文件不能随数据库回滚；只在提交成功后清理，并保留仍被其他记录或本机头像引用的文件。 */
     private suspend fun deleteUnreferencedPhotos(candidates: Set<String>) {
         if (candidates.isEmpty()) return
-        val used = items.allForSync().filterNot { it.deleted }.mapNotNull { it.photoPath?.let { path -> File(path).name } }.toMutableSet()
-        used += members.all().mapNotNull { it.avatar }
-        family.prefs.first().myAvatar?.let(used::add)
-        candidates.filter { File(it).name !in used }.forEach(photos::delete)
+        val myAvatar = family.prefs.first().myAvatar
+        // 原合并已提交；检查与清理期间，避免另一笔 Room 写入重新引用这张图。
+        db.withTransaction {
+            val used = items.referencedPhotoPaths().mapTo(mutableSetOf()) { File(it).name }
+            members.all().mapNotNullTo(used) { it.avatar }
+            myAvatar?.let(used::add)
+            candidates.filter { File(it).name !in used }.forEach(photos::delete)
+        }
     }
 
     override suspend fun missingAvatars(): List<String> =
